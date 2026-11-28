@@ -30,6 +30,8 @@ if [ "${1:-}" = "--report-only" ]; then
 fi
 BUILD_DIR="${1:-build/debug}"
 DAOC="$BUILD_DIR/compiler/driver/daoc"
+# Every host compiler run goes under bootstrap/bounded.sh, so one that never
+# ends fails the audit instead of holding a processor.
 OUT="bootstrap/llvm/out"                 # where the llvm suite looks for its marker and writes a stage's line
 AUDIT_OUT="$BUILD_DIR/bootstrap_audit"   # this run's records: per-stage logs, times, the merged matrix
 DOC="docs/bootstrap_closure.md"
@@ -52,7 +54,7 @@ trap 'rm -f "$OUT/.closure_probe" "$PRELUDE_LIST" "$AUDIT_OUT/closure.merged"' E
 #    bare type-argument line (`SourceInput`) is not taken for a construct.
 #    A program the host cannot print is an audit failure, not a smaller
 #    inventory.
-LABELS="$(grep -ohE '"[A-Z][A-Za-z]+' compiler/frontend/ast/ast_printer.cpp compiler/frontend/ast/ast.cpp | tr -d '"' | sort -u)"
+LABELS="$(grep -ohE '"[A-Z][A-Za-z]+' compiler/frontend/ast/ast_printer.cpp compiler/frontend/ast/ast.cpp | tr -d '"' | sort -u | tr '\n' ' ')"
 # A program's sources, entry first, as its manifest under
 # bootstrap/programs/ lists them.  The test task, the crossing, the
 # audit, and the closure probe all read these manifests.
@@ -66,9 +68,9 @@ program_sources() {
 CORPUS="$(for p in $PROGRAMS; do program_sources "$p" || exit 1; done | LC_ALL=C sort -u)" || exit 1
 : > "$AUDIT_OUT/inventory.ast"
 for src in $CORPUS; do
-  "$DAOC" ast "$src" >> "$AUDIT_OUT/inventory.ast" || { echo "audit: daoc ast failed for $src"; exit 1; }
+  bash bootstrap/bounded.sh "$DAOC" ast "$src" >> "$AUDIT_OUT/inventory.ast" || { echo "audit: daoc ast failed for $src"; exit 1; }
 done
-INVENTORY="$(awk -v labels="$LABELS" 'BEGIN { n = split(labels, a, "\n"); for (i = 1; i <= n; i++) label[a[i]] = 1 }
+INVENTORY="$(awk -v labels="$LABELS" 'BEGIN { n = split(labels, a, " "); for (i = 1; i <= n; i++) label[a[i]] = 1 }
   { name = $1; sub(/:$/, "", name); if (name in label) print name }' "$AUDIT_OUT/inventory.ast" | sort | uniq -c | sort -rn)"
 
 # 2. Prelude instantiations forced by the largest program.  Prelude
@@ -83,10 +85,10 @@ INVENTORY="$(awk -v labels="$LABELS" 'BEGIN { n = split(labels, a, "\n"); for (i
 # The largest program: the backend's suite, which imports every pass.
 # shellcheck disable=SC2046
 LARGEST_SOURCES="$(program_sources llvm | sed 's/^/--source /' | tr '\n' ' ')"
-INSTANCES="$("$DAOC" llvm-ir $LARGEST_SOURCES 2>/dev/null \
+INSTANCES="$(bash bootstrap/bounded.sh "$DAOC" llvm-ir $LARGEST_SOURCES 2>/dev/null \
   | grep -oE 'define [^@]*@"core::[^"]*"' | sed -E 's/.*@"//; s/"$//; s/\$.*//' | sort | uniq -c | sort -rn)"
 INSTANCES_TABLE="$(echo "$INSTANCES" | awk 'NF {printf "| `%s` | %s |\n", $2, $1}')"
-INTRINSICS="$("$DAOC" mir $LARGEST_SOURCES 2>/dev/null \
+INTRINSICS="$(bash bootstrap/bounded.sh "$DAOC" mir $LARGEST_SOURCES 2>/dev/null \
   | grep -oE 'fn_ref (size_of|align_of|ptr_offset)\$[^ ]+' | sed 's/^fn_ref //' | sort -u | sed 's/\$.*//' | uniq -c | sort -rn)"
 INTRINSICS_TABLE="$(echo "$INTRINSICS" | awk 'NF {printf "| `%s` (intrinsic; inlined by the host) | %s |\n", $2, $1}')"
 if [ -z "$INSTANCES_TABLE" ]; then
@@ -111,23 +113,51 @@ fi
 # bootstrap run is recorded as such instead of exhausting the machine.
 LIMIT_KB="${AUDIT_MEMORY_KB:-6291456}"   # 6 GiB
 LIMIT_S="${AUDIT_SECONDS:-600}"
+# Darwin has no virtual-memory limit to set, so a probe there is bounded
+# in time alone, and the document says which bound held.
+if ( ulimit -v "$LIMIT_KB" ) > /dev/null 2>&1; then
+  MEMORY_BOUND="memory bound $((LIMIT_KB / 1048576)) GiB"
+  BOUNDS="bounded to $((LIMIT_KB / 1048576)) GiB of virtual memory and ${LIMIT_S} s"
+elif [ "$(uname -s)" = "Darwin" ]; then
+  MEMORY_BOUND="no memory bound on Darwin"
+  BOUNDS="bounded to ${LIMIT_S} s, with no memory bound on Darwin"
+else
+  echo "audit: ulimit -v $LIMIT_KB failed on $(uname -s)"; exit 1
+fi
+# One probe under both bounds.  bounded.sh ends a probe that outlasts
+# LIMIT_S with status 124, and needs no `timeout` program.
+bounded_probe() {
+  ( ulimit -v "$LIMIT_KB" 2> /dev/null; BOOTSTRAP_SECONDS="$LIMIT_S" bash bootstrap/bounded.sh "$@" )
+}
+# The same, with the peak resident memory of the probe written to $1 in
+# KiB.  GNU time reports KiB under a format, and Darwin's reports bytes.
+timed_probe() {
+  local record="$1"; shift
+  if [ "$(uname -s)" = "Darwin" ]; then
+    ( ulimit -v "$LIMIT_KB" 2> /dev/null; BOOTSTRAP_SECONDS="$LIMIT_S" /usr/bin/time -l -o "$record.raw" bash bootstrap/bounded.sh "$@" )
+    local status=$?
+    awk '/maximum resident set size/ { printf "probe: peak_rss_kb=%d\n", $1 / 1024 }' "$record.raw" > "$record"
+    return "$status"
+  fi
+  ( ulimit -v "$LIMIT_KB"; BOOTSTRAP_SECONDS="$LIMIT_S" /usr/bin/time -f 'probe: peak_rss_kb=%M' -o "$record" bash bootstrap/bounded.sh "$@" )
+}
 STAGES="parse typecheck hir mir mono llvm"
 if [ "$REPORT_ONLY" -eq 0 ]; then
 # The host prints the path of the program that it built, on its last line.
-PROBE_BIN="$("$DAOC" build $LARGEST_SOURCES | tail -1)"
+PROBE_BIN="$(bash bootstrap/bounded.sh "$DAOC" build $LARGEST_SOURCES | tail -1)"
 [ -x "$PROBE_BIN" ] || { echo "audit: building the llvm suite failed"; exit 1; }
 rm -f "$OUT/closure.txt" "$AUDIT_OUT/closure.merged"
 # The prelude alone, once: each file's parse and resolve counts, then
 # its typecheck count, for the document's prelude section.  A probe
 # that dies leaves the lines it wrote before dying, and why it died.
 printf 'prelude\tprelude' > "$OUT/.closure_probe"
-( ulimit -v "$LIMIT_KB"; timeout "$LIMIT_S" "$PROBE_BIN" ) > "$AUDIT_OUT/probe-prelude.log" 2>&1
+bounded_probe "$PROBE_BIN" > "$AUDIT_OUT/probe-prelude.log" 2>&1
 prelude_status=$?
 rm -f "$OUT/closure.txt" "$AUDIT_OUT/probe-prelude.died"
 if [ "$prelude_status" -eq 124 ]; then
   echo "exceeded ${LIMIT_S}s" > "$AUDIT_OUT/probe-prelude.died"
 elif [ "$prelude_status" -ne 0 ]; then
-  echo "process died (status $prelude_status; memory bound $((LIMIT_KB / 1048576)) GiB) $(grep -m1 -oE 'dao panic: .*' "$AUDIT_OUT/probe-prelude.log")" > "$AUDIT_OUT/probe-prelude.died"
+  echo "process died (status $prelude_status; $MEMORY_BOUND) $(grep -m1 -oE 'dao panic: .*' "$AUDIT_OUT/probe-prelude.log")" > "$AUDIT_OUT/probe-prelude.died"
 fi
 for p in $PROGRAMS; do
   : > "$AUDIT_OUT/probe-$p.log"
@@ -140,7 +170,7 @@ for p in $PROGRAMS; do
     printf '%s\t%s' "$p" "$stage" > "$OUT/.closure_probe"
     rm -f "$OUT/closure.txt"
     start=$SECONDS
-    ( ulimit -v "$LIMIT_KB"; /usr/bin/time -f 'probe: peak_rss_kb=%M' -o "$AUDIT_OUT/probe-$p.time" timeout "$LIMIT_S" "$PROBE_BIN" ) > "$AUDIT_OUT/probe-$p-$stage.log" 2>&1
+    timed_probe "$AUDIT_OUT/probe-$p.time" "$PROBE_BIN" > "$AUDIT_OUT/probe-$p-$stage.log" 2>&1
     status=$?
     elapsed=$((SECONDS - start))
     cat "$AUDIT_OUT/probe-$p-$stage.log" >> "$AUDIT_OUT/probe-$p.log"
@@ -164,7 +194,7 @@ for p in $PROGRAMS; do
     elif grep -q 'dao panic:' "$AUDIT_OUT/probe-$p-$stage.log"; then
       why="panic: $(grep -m1 -oE 'dao panic: .*' "$AUDIT_OUT/probe-$p-$stage.log" | sed 's/^dao panic: //')"
     else
-      why="process died (status $status; memory bound $((LIMIT_KB / 1048576)) GiB)"
+      why="process died (status $status; $MEMORY_BOUND)"
     fi
     # Stage counts and a first diagnostic survive on stderr even when the
     # stage dies part-way.
@@ -188,7 +218,7 @@ for p in $PROGRAMS; do
     elif ! clang "$AUDIT_OUT/$p.program.o" "$BUILD_DIR/runtime/core/libdao_runtime.a" -o "$AUDIT_OUT/$p.program" 2> "$AUDIT_OUT/$p.program.err"; then
       record="$record	runs=link failed: $(grep -m1 'error\|undefined' "$AUDIT_OUT/$p.program.err" | cut -c1-120)"
     else
-      ( ulimit -v "$LIMIT_KB"; timeout "$LIMIT_S" "$AUDIT_OUT/$p.program" ) > "$AUDIT_OUT/$p.program.run" 2>&1
+      bounded_probe "$AUDIT_OUT/$p.program" > "$AUDIT_OUT/$p.program.run" 2>&1
       run_status=$?
       passed="$(grep -oE '[0-9]+ / [0-9]+ (tests )?passed' "$AUDIT_OUT/$p.program.run" | tail -1)"
       # A pass line is the suite's word only when the program exited 0
@@ -263,8 +293,8 @@ resource_block_sites() {
   echo "Diagnostics per stage when each program is fed through the bootstrap"
   echo "pipeline, and the earliest failing stage's first diagnostic."
   echo
-  echo "Each stage ran in its own process from source, bounded to $((LIMIT_KB / 1048576)) GiB of"
-  echo "virtual memory and ${LIMIT_S} s (one process per stage, so a stage's peak is its"
+  echo "Each stage ran in its own process from source on $(uname -s) $(uname -m),"
+  echo "${BOUNDS} (one process per stage, so a stage's peak is its"
   echo "own: a process running the whole pipeline would hold every earlier stage's"
   echo "result while measuring the next); peak memory and time are the deepest stage's --"
   echo "one self-compilation attempt through that stage."
