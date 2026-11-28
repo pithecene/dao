@@ -143,24 +143,31 @@ fi
 # bootstrap run is recorded as such instead of exhausting the machine.
 LIMIT_KB="${AUDIT_MEMORY_KB:-6291456}"   # 6 GiB
 LIMIT_S="${AUDIT_SECONDS:-600}"
-# The ceiling is a count of KiB: any other value, `unlimited` among
-# them, would be recorded as a bound that never held.
-case "$LIMIT_KB" in
-  ''|0*|*[!0-9]*) echo "audit: AUDIT_MEMORY_KB must be a positive whole number of KiB, got '$LIMIT_KB'"; exit 1 ;;
-esac
-# The ceiling as the run's record states it: the KiB that were applied,
-# and the same in GiB without rounding to a whole one.
-LIMIT_TEXT="$(awk -v kb="$LIMIT_KB" 'BEGIN { printf "%g GiB (%d KiB)", kb / 1048576, kb }')"
-# Darwin has no virtual-memory limit to set, so a probe there is bounded
-# in time alone, and the document says which bound held.
-if ( ulimit -v "$LIMIT_KB" ) > /dev/null 2>&1; then
-  MEMORY_BOUND="memory bound $LIMIT_TEXT"
-  BOUNDS="bounded to $LIMIT_TEXT of virtual memory and ${LIMIT_S} s"
-elif [ "$(uname -s)" = "Darwin" ]; then
-  MEMORY_BOUND="no memory bound on Darwin"
-  BOUNDS="bounded to ${LIMIT_S} s, with no memory bound on Darwin"
-else
-  echo "audit: ulimit -v $LIMIT_KB failed on $(uname -s)"; exit 1
+# A fresh run alone sets and records its bounds: a report of an earlier
+# run reads the ones that held for it.
+if [ "$REPORT_ONLY" -eq 0 ]; then
+  # The ceiling is a positive count of KiB, with or without leading
+  # zeroes: any other value, `unlimited` among them, would be recorded
+  # as a bound that never held.
+  case "$LIMIT_KB" in
+    ''|*[!0-9]*) echo "audit: AUDIT_MEMORY_KB must be a positive whole number of KiB, got '$LIMIT_KB'"; exit 1 ;;
+  esac
+  LIMIT_KB="${LIMIT_KB#"${LIMIT_KB%%[!0]*}"}"
+  [ -n "$LIMIT_KB" ] || { echo "audit: AUDIT_MEMORY_KB must be a positive whole number of KiB, got zero"; exit 1; }
+  # The ceiling as the run's record states it: the KiB that were applied,
+  # and the same in GiB without rounding to a whole one.
+  LIMIT_TEXT="$(awk -v kb="$LIMIT_KB" 'BEGIN { printf "%g GiB (%d KiB)", kb / 1048576, kb }')"
+  # Darwin has no virtual-memory limit to set, so a probe there is bounded
+  # in time alone, and the document says which bound held.
+  if ( ulimit -v "$LIMIT_KB" ) > /dev/null 2>&1; then
+    MEMORY_BOUND="memory bound $LIMIT_TEXT"
+    BOUNDS="bounded to $LIMIT_TEXT of virtual memory and ${LIMIT_S} s"
+  elif [ "$(uname -s)" = "Darwin" ]; then
+    MEMORY_BOUND="no memory bound on Darwin"
+    BOUNDS="bounded to ${LIMIT_S} s, with no memory bound on Darwin"
+  else
+    echo "audit: ulimit -v $LIMIT_KB failed on $(uname -s)"; exit 1
+  fi
 fi
 # One probe under both bounds.  bounded.sh ends a probe that outlasts
 # LIMIT_S with status 124, and needs no `timeout` program.
@@ -324,7 +331,7 @@ resource_block_sites() {
 # opens, so a source that cannot be read stops the audit.
 call_sites() {
   # Prelude functions come first on the command line, then the corpus.
-  # A corpus path begins with `./`, so awk reads none as an assignment.
+  # A relative corpus path gains `./`, so awk reads none as an assignment.
   # One pass per source line: string contents and comments are dropped,
   # and each identifier that a `(` follows is one call site, unless a
   # name or a `.` precedes it.
@@ -366,7 +373,7 @@ call_sites() {
         if (compiler[name] + harness[name] > 0)
           printf "%d\t%d\t%s\t%d\t%d\n", compiler[name] + harness[name], declared[name], name, compiler[name], harness[name]
     }
-  ' $(ls stdlib/core/*.dao stdlib/io/*.dao | LC_ALL=C sort) $(printf '%s\n' "$EVERY_SOURCE" | sed 's|^|./|')
+  ' $(ls stdlib/core/*.dao stdlib/io/*.dao | LC_ALL=C sort) $(printf '%s\n' "$EVERY_SOURCE" | sed 's|^\([^/]\)|./\1|')
 }
 CALL_SITES="$(call_sites)" || { echo "audit: counting the corpus's call sites failed"; exit 1; }
 
