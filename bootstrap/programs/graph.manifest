@@ -1,0 +1,5 @@
+source bootstrap/graph/tests.dao
+source bootstrap/graph/impl.dao
+source bootstrap/parser/impl.dao
+source bootstrap/lexer/impl.dao
+source bootstrap/ascii.dao

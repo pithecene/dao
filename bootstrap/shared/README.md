@@ -29,7 +29,9 @@ and the program pipeline lives in `bootstrap/driver/impl.dao`
 
 Every bootstrap module compiles directly from its authored source.  The
 host builds a program from its entry source and each module that it
-imports:
+imports.  The manifest `bootstrap/programs/<program>.manifest` lists
+those sources for each program, entry first, and the test task, the
+crossing, and the closure audit all read it:
 
 ```sh
 daoc build --source bootstrap/resolver/tests.dao --source bootstrap/resolver/impl.dao --source bootstrap/shared/base.dao --source bootstrap/graph/impl.dao --source bootstrap/parser/impl.dao --source bootstrap/lexer/impl.dao --source bootstrap/ascii.dao

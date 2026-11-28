@@ -431,15 +431,9 @@ probe. The probe remains as a historical artifact.
 
 - Tier B expansion (generics, concepts, extend, mode/resource)
 - Diagnostic formatting integration
-- Count the closure probe's `lex`, `parse`, `resolve`, `typecheck`, `hir`,
-  and `mir` columns over every authored file of an extracted program.  The
-  probe in `llvm/tests.dao` limits those columns to `tests.dao` for
-  every program, so a diagnostic in an `impl.dao` goes uncounted.  The
-  audit should read the same source list as the test harness, not a
-  list of its own.  The `mono` and `llvm` columns already
-  count the whole program.
 - Regenerate `docs/bootstrap_closure.md` with `task bootstrap-audit` on
-  Linux, after the probe counts every authored file.
+  Linux.  The closure probe now counts every source that a program's
+  manifest under `programs/` lists, and the document predates that.
 - Move the pointer-operation codes (`ptr_op_new` and its siblings) from
   `bootstrap::typecheck` to `bootstrap::base`, so `mir` and `llvm` read
   the codes as `base::ptr_op_*`.  Both passes still import the checker

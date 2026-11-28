@@ -115,22 +115,51 @@ tasks:
     cmds:
       - DAO_UPDATE_GOLDENS=1 {{.BUILD_DIR}}/tools/playground/compiler_service/service_test
 
+  bootstrap-suite:
+    internal: true
+    desc: Build one bootstrap suite from its source manifest with the host compiler and run it
+    cmds:
+      - |
+        manifest="bootstrap/programs/{{.PROGRAM}}.manifest"
+        entry="$(sed -n 's/^source //p' "$manifest" | head -1)"
+        [ -n "$entry" ] || { echo "no sources in $manifest" >&2; exit 1; }
+        bash bootstrap/bounded.sh {{.BUILD_DIR}}/compiler/driver/daoc build $(sed -n 's/^source /--source /p' "$manifest") && "./${entry%.dao}" {{.ARGS}}
+
   bootstrap-test:
     desc: Build and test all bootstrap subsystems
     deps: [build]
     cmds:
-      - "bash bootstrap/bounded.sh {{.BUILD_DIR}}/compiler/driver/daoc build --source bootstrap/lexer/tests.dao --source bootstrap/lexer/impl.dao --source bootstrap/ascii.dao && ./bootstrap/lexer/tests"
-      - "bash bootstrap/bounded.sh {{.BUILD_DIR}}/compiler/driver/daoc build --source bootstrap/parser/tests.dao --source bootstrap/parser/impl.dao --source bootstrap/lexer/impl.dao --source bootstrap/ascii.dao && ./bootstrap/parser/tests"
-      - "bash bootstrap/bounded.sh {{.BUILD_DIR}}/compiler/driver/daoc build --source bootstrap/graph/tests.dao --source bootstrap/graph/impl.dao --source bootstrap/parser/impl.dao --source bootstrap/lexer/impl.dao --source bootstrap/ascii.dao && ./bootstrap/graph/tests"
-      - "bash bootstrap/bounded.sh {{.BUILD_DIR}}/compiler/driver/daoc build --source bootstrap/resolver/tests.dao --source bootstrap/resolver/impl.dao --source bootstrap/shared/base.dao --source bootstrap/graph/impl.dao --source bootstrap/parser/impl.dao --source bootstrap/lexer/impl.dao --source bootstrap/ascii.dao && ./bootstrap/resolver/tests"
-      - "bash bootstrap/bounded.sh {{.BUILD_DIR}}/compiler/driver/daoc build --source bootstrap/typecheck/tests.dao --source bootstrap/typecheck/impl.dao --source bootstrap/resolver/impl.dao --source bootstrap/shared/base.dao --source bootstrap/graph/impl.dao --source bootstrap/parser/impl.dao --source bootstrap/lexer/impl.dao --source bootstrap/ascii.dao && ./bootstrap/typecheck/tests"
-      - "bash bootstrap/bounded.sh {{.BUILD_DIR}}/compiler/driver/daoc build --source bootstrap/hir/tests.dao --source bootstrap/hir/impl.dao --source bootstrap/typecheck/impl.dao --source bootstrap/resolver/impl.dao --source bootstrap/shared/base.dao --source bootstrap/graph/impl.dao --source bootstrap/parser/impl.dao --source bootstrap/lexer/impl.dao --source bootstrap/ascii.dao && ./bootstrap/hir/tests"
-      - "bash bootstrap/bounded.sh {{.BUILD_DIR}}/compiler/driver/daoc build --source bootstrap/mir/tests.dao --source bootstrap/mir/impl.dao --source bootstrap/hir/impl.dao --source bootstrap/typecheck/impl.dao --source bootstrap/resolver/impl.dao --source bootstrap/shared/base.dao --source bootstrap/graph/impl.dao --source bootstrap/parser/impl.dao --source bootstrap/lexer/impl.dao --source bootstrap/ascii.dao && ./bootstrap/mir/tests"
+      - task: bootstrap-suite
+        vars:
+          PROGRAM: lexer
+      - task: bootstrap-suite
+        vars:
+          PROGRAM: parser
+      - task: bootstrap-suite
+        vars:
+          PROGRAM: graph
+      - task: bootstrap-suite
+        vars:
+          PROGRAM: resolver
+      - task: bootstrap-suite
+        vars:
+          PROGRAM: typecheck
+      - task: bootstrap-suite
+        vars:
+          PROGRAM: hir
+      - task: bootstrap-suite
+        vars:
+          PROGRAM: mir
       - rm -rf bootstrap/llvm/out && mkdir -p bootstrap/llvm/out
-      - "bash bootstrap/bounded.sh {{.BUILD_DIR}}/compiler/driver/daoc build --source bootstrap/llvm/tests.dao --source bootstrap/llvm/impl.dao --source bootstrap/mir/impl.dao --source bootstrap/hir/impl.dao --source bootstrap/typecheck/impl.dao --source bootstrap/resolver/impl.dao --source bootstrap/shared/base.dao --source bootstrap/graph/impl.dao --source bootstrap/parser/impl.dao --source bootstrap/lexer/impl.dao --source bootstrap/ascii.dao && ./bootstrap/llvm/tests"
+      - task: bootstrap-suite
+        vars:
+          PROGRAM: llvm
       - bash bootstrap/validate_ir.sh {{.BUILD_DIR}}
       - rm -rf bootstrap/driver/out/driver_tests_work && mkdir -p bootstrap/driver/out/driver_tests_work
-      - "bash bootstrap/bounded.sh {{.BUILD_DIR}}/compiler/driver/daoc build --source bootstrap/driver/tests.dao --source bootstrap/driver/impl.dao --source bootstrap/llvm/impl.dao --source bootstrap/mir/impl.dao --source bootstrap/hir/impl.dao --source bootstrap/typecheck/impl.dao --source bootstrap/resolver/impl.dao --source bootstrap/shared/base.dao --source bootstrap/graph/impl.dao --source bootstrap/parser/impl.dao --source bootstrap/lexer/impl.dao --source bootstrap/ascii.dao && ./bootstrap/driver/tests bootstrap/driver/out/driver_tests_work"
+      - task: bootstrap-suite
+        vars:
+          PROGRAM: driver_tests
+          ARGS: "bootstrap/driver/out/driver_tests_work"
 
   bootstrap-crossing:
     desc: Run the isolated Stage 1 -> Stage 2 -> Stage 3 crossing and Stage-2 suites

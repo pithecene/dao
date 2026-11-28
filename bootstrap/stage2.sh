@@ -75,8 +75,6 @@ else
 fi
 
 STAGE1_DIR="$RUN_DIR/stage1"
-# Every module the driver's entry point and its test runner import.
-DRIVER_MODULES="bootstrap/driver/impl.dao bootstrap/llvm/impl.dao bootstrap/mir/impl.dao bootstrap/hir/impl.dao bootstrap/typecheck/impl.dao bootstrap/resolver/impl.dao bootstrap/shared/base.dao bootstrap/graph/impl.dao bootstrap/parser/impl.dao bootstrap/lexer/impl.dao bootstrap/ascii.dao"
 LLVM_OUT="$RUN_DIR/llvm_out"
 DRIVER_TEST_WORK="$RUN_DIR/driver_tests_work"
 SMOKE_DIR="$RUN_DIR/smoke"
@@ -147,6 +145,15 @@ fi
 echo "run directory: $RUN_DIR"
 echo "limits: stack=${APPLIED_STACK_KB}KiB (${STACK_MODE}), vmem=${VMEM_MODE}"
 
+# A program's sources, entry first, as its manifest under
+# bootstrap/programs/ lists them.  The test task, the crossing, the
+# audit, and the closure probe all read these manifests.
+program_sources() {
+  local manifest="bootstrap/programs/$1.manifest"
+  [ -f "$manifest" ] || { echo "no source manifest for program '$1': $manifest" >&2; return 1; }
+  sed -n 's/^source //p' "$manifest"
+}
+
 write_manifest() {  # write_manifest <manifest-path> <output .ll> <source>...
   local manifest_path="$1" output="$2"; shift 2
   { echo "output $output"
@@ -194,9 +201,10 @@ else
   # The host writes a program beside the source of its entry module,
   # whatever the order of its sources, so stage 1's entry source is
   # copied into the run directory to keep the binary there.
-  cp bootstrap/driver/main.dao "$STAGE1_DIR/main.dao" || exit 1
+  program_sources driver > "$RUN_DIR/driver.sources" || exit 1
+  cp "$(head -1 "$RUN_DIR/driver.sources")" "$STAGE1_DIR/main.dao" || exit 1
   # shellcheck disable=SC2046
-  "$DAOC" build --source "$STAGE1_DIR/main.dao" $(printf -- '--source %s ' $DRIVER_MODULES) > "$RUN_DIR/stage1.log" 2>&1 || {
+  "$DAOC" build --source "$STAGE1_DIR/main.dao" $(sed -n '2,$s/^/--source /p' "$RUN_DIR/driver.sources") > "$RUN_DIR/stage1.log" 2>&1 || {
     echo "stage 1 failed (see $RUN_DIR/stage1.log)" >&2
     exit 1
   }
@@ -204,8 +212,8 @@ else
 fi
 
 echo "stage 2: the bootstrap compiler compiles itself"
-# shellcheck disable=SC2086
-compile_with "$STAGE1" "$RUN_DIR/stage2.ll" bootstrap/driver/main.dao $DRIVER_MODULES || {
+# shellcheck disable=SC2046
+compile_with "$STAGE1" "$RUN_DIR/stage2.ll" $(program_sources driver) || {
   echo "stage 2 failed (see $RUN_DIR/stage2.ll.log)" >&2
   exit 1
 }
@@ -215,8 +223,8 @@ link "$RUN_DIR/stage2.ll" "$RUN_DIR/stage2" || {
 }
 
 echo "stage 3: the stage-2 compiler compiles itself"
-# shellcheck disable=SC2086
-compile_with "$RUN_DIR/stage2" "$RUN_DIR/stage3.ll" bootstrap/driver/main.dao $DRIVER_MODULES || {
+# shellcheck disable=SC2046
+compile_with "$RUN_DIR/stage2" "$RUN_DIR/stage3.ll" $(program_sources driver) || {
   echo "stage 3 failed (see $RUN_DIR/stage3.ll.log)" >&2
   exit 1
 }
@@ -361,35 +369,12 @@ if [ "$neg_mod_missing_rc" -ne 1 ] || [ "$neg_mod_dup_rc" -ne 1 ] || [ "$neg_mod
 fi
 echo "stage 3: linked binary passed smoke, order-determinism, and fail-closed checks"
 
-suite_sources() {
-  if [ "$1" = "lexer" ]; then
-    printf '%s\n' bootstrap/lexer/tests.dao bootstrap/lexer/impl.dao bootstrap/ascii.dao
-  elif [ "$1" = "parser" ]; then
-    printf '%s\n' bootstrap/parser/tests.dao bootstrap/parser/impl.dao bootstrap/lexer/impl.dao bootstrap/ascii.dao
-  elif [ "$1" = "graph" ]; then
-    printf '%s\n' bootstrap/graph/tests.dao bootstrap/graph/impl.dao bootstrap/parser/impl.dao bootstrap/lexer/impl.dao bootstrap/ascii.dao
-  elif [ "$1" = "resolver" ]; then
-    printf '%s\n' bootstrap/resolver/tests.dao bootstrap/resolver/impl.dao bootstrap/shared/base.dao bootstrap/graph/impl.dao bootstrap/parser/impl.dao bootstrap/lexer/impl.dao bootstrap/ascii.dao
-  elif [ "$1" = "typecheck" ]; then
-    printf '%s\n' bootstrap/typecheck/tests.dao bootstrap/typecheck/impl.dao bootstrap/resolver/impl.dao bootstrap/shared/base.dao bootstrap/graph/impl.dao bootstrap/parser/impl.dao bootstrap/lexer/impl.dao bootstrap/ascii.dao
-  elif [ "$1" = "hir" ]; then
-    printf '%s\n' bootstrap/hir/tests.dao bootstrap/hir/impl.dao bootstrap/typecheck/impl.dao bootstrap/resolver/impl.dao bootstrap/shared/base.dao bootstrap/graph/impl.dao bootstrap/parser/impl.dao bootstrap/lexer/impl.dao bootstrap/ascii.dao
-  elif [ "$1" = "mir" ]; then
-    printf '%s\n' bootstrap/mir/tests.dao bootstrap/mir/impl.dao bootstrap/hir/impl.dao bootstrap/typecheck/impl.dao bootstrap/resolver/impl.dao bootstrap/shared/base.dao bootstrap/graph/impl.dao bootstrap/parser/impl.dao bootstrap/lexer/impl.dao bootstrap/ascii.dao
-  elif [ "$1" = "driver_tests" ]; then
-    # shellcheck disable=SC2086
-    printf '%s\n' bootstrap/driver/tests.dao $DRIVER_MODULES
-  else
-    printf '%s\n' bootstrap/llvm/tests.dao bootstrap/llvm/impl.dao bootstrap/mir/impl.dao bootstrap/hir/impl.dao bootstrap/typecheck/impl.dao bootstrap/resolver/impl.dao bootstrap/shared/base.dao bootstrap/graph/impl.dao bootstrap/parser/impl.dao bootstrap/lexer/impl.dao bootstrap/ascii.dao
-  fi
-}
-
 echo "the suites, compiled by the stage-2 compiler"
 failures=0
 SUITES_JSON=""
 for p in lexer parser graph resolver typecheck hir mir llvm driver_tests; do
   # shellcheck disable=SC2046
-  if ! compile_with "$RUN_DIR/stage2" "$RUN_DIR/$p.ll" $(suite_sources "$p"); then
+  if ! compile_with "$RUN_DIR/stage2" "$RUN_DIR/$p.ll" $(program_sources "$p"); then
     echo "  $p: did not compile (see $RUN_DIR/$p.ll.log)"
     failures=$((failures + 1))
     SUITES_JSON="${SUITES_JSON}${SUITES_JSON:+, }\"$p\": {\"passed\": 0, \"total\": 0, \"exit_code\": 1, \"ok\": false}"
@@ -434,7 +419,7 @@ val_failures="$(echo "$val_line" | awk '{print $12}')"
 
 # Compute source-closure digest over every authored file feeding the crossing.
 {
-  for src in $(ls stdlib/core/*.dao stdlib/io/*.dao bootstrap/ascii.dao bootstrap/shared/base.dao bootstrap/*/impl.dao bootstrap/*/tests.dao bootstrap/driver/main.dao | LC_ALL=C sort -u); do
+  for src in $(ls stdlib/core/*.dao stdlib/io/*.dao bootstrap/ascii.dao bootstrap/shared/base.dao bootstrap/*/impl.dao bootstrap/*/tests.dao bootstrap/driver/main.dao bootstrap/programs/*.manifest | LC_ALL=C sort -u); do
     printf '%s  %s\n' "$(sha256_file "$src")" "$src"
   done
 } > "$RUN_DIR/source_closure.sha256"

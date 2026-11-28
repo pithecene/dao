@@ -1,0 +1,3 @@
+source bootstrap/lexer/tests.dao
+source bootstrap/lexer/impl.dao
+source bootstrap/ascii.dao

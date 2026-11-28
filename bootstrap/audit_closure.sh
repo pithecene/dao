@@ -53,31 +53,20 @@ trap 'rm -f "$OUT/.closure_probe" "$PRELUDE_LIST" "$AUDIT_OUT/closure.merged"' E
 #    A program the host cannot print is an audit failure, not a smaller
 #    inventory.
 LABELS="$(grep -ohE '"[A-Z][A-Za-z]+' compiler/frontend/ast/ast_printer.cpp compiler/frontend/ast/ast.cpp | tr -d '"' | sort -u)"
+# A program's sources, entry first, as its manifest under
+# bootstrap/programs/ lists them.  The test task, the crossing, the
+# audit, and the closure probe all read these manifests.
 program_sources() {
-  if [ "$1" = "lexer" ]; then
-    printf '%s\n' bootstrap/lexer/impl.dao bootstrap/lexer/tests.dao
-  elif [ "$1" = "parser" ]; then
-    printf '%s\n' bootstrap/parser/impl.dao bootstrap/parser/tests.dao
-  elif [ "$1" = "graph" ]; then
-    printf '%s\n' bootstrap/graph/impl.dao bootstrap/graph/tests.dao
-  elif [ "$1" = "resolver" ]; then
-    printf '%s\n' bootstrap/shared/base.dao bootstrap/resolver/impl.dao bootstrap/resolver/tests.dao
-  elif [ "$1" = "typecheck" ]; then
-    printf '%s\n' bootstrap/typecheck/impl.dao bootstrap/typecheck/tests.dao
-  elif [ "$1" = "hir" ]; then
-    printf '%s\n' bootstrap/hir/impl.dao bootstrap/hir/tests.dao
-  elif [ "$1" = "mir" ]; then
-    printf '%s\n' bootstrap/mir/impl.dao bootstrap/mir/tests.dao
-  else
-    printf '%s\n' bootstrap/llvm/impl.dao bootstrap/llvm/tests.dao
-  fi
+  local manifest="bootstrap/programs/$1.manifest"
+  [ -f "$manifest" ] || { echo "no source manifest for program '$1': $manifest" >&2; return 1; }
+  sed -n 's/^source //p' "$manifest"
 }
 
+# Every source that some program lists, once: programs share their modules.
+CORPUS="$(for p in $PROGRAMS; do program_sources "$p" || exit 1; done | LC_ALL=C sort -u)" || exit 1
 : > "$AUDIT_OUT/inventory.ast"
-for p in $PROGRAMS; do
-  for src in $(program_sources "$p"); do
-    "$DAOC" ast "$src" >> "$AUDIT_OUT/inventory.ast" || { echo "audit: daoc ast failed for $src"; exit 1; }
-  done
+for src in $CORPUS; do
+  "$DAOC" ast "$src" >> "$AUDIT_OUT/inventory.ast" || { echo "audit: daoc ast failed for $src"; exit 1; }
 done
 INVENTORY="$(awk -v labels="$LABELS" 'BEGIN { n = split(labels, a, "\n"); for (i = 1; i <= n; i++) label[a[i]] = 1 }
   { name = $1; sub(/:$/, "", name); if (name in label) print name }' "$AUDIT_OUT/inventory.ast" | sort | uniq -c | sort -rn)"
@@ -91,10 +80,13 @@ INVENTORY="$(awk -v labels="$LABELS" 'BEGIN { n = split(labels, a, "\n"); for (i
 #    LLVM as a definition -- the host lowers each specialization inline
 #    -- so it is counted from the MIR, where every specialization is a
 #    `fn_ref <name>$<type>`.
-INSTANCES="$("$DAOC" llvm-ir --source bootstrap/llvm/tests.dao --source bootstrap/llvm/impl.dao --source bootstrap/mir/impl.dao --source bootstrap/hir/impl.dao --source bootstrap/typecheck/impl.dao --source bootstrap/resolver/impl.dao --source bootstrap/shared/base.dao --source bootstrap/graph/impl.dao --source bootstrap/parser/impl.dao --source bootstrap/lexer/impl.dao --source bootstrap/ascii.dao 2>/dev/null \
+# The largest program: the backend's suite, which imports every pass.
+# shellcheck disable=SC2046
+LARGEST_SOURCES="$(program_sources llvm | sed 's/^/--source /' | tr '\n' ' ')"
+INSTANCES="$("$DAOC" llvm-ir $LARGEST_SOURCES 2>/dev/null \
   | grep -oE 'define [^@]*@"core::[^"]*"' | sed -E 's/.*@"//; s/"$//; s/\$.*//' | sort | uniq -c | sort -rn)"
 INSTANCES_TABLE="$(echo "$INSTANCES" | awk 'NF {printf "| `%s` | %s |\n", $2, $1}')"
-INTRINSICS="$("$DAOC" mir --source bootstrap/llvm/tests.dao --source bootstrap/llvm/impl.dao --source bootstrap/mir/impl.dao --source bootstrap/hir/impl.dao --source bootstrap/typecheck/impl.dao --source bootstrap/resolver/impl.dao --source bootstrap/shared/base.dao --source bootstrap/graph/impl.dao --source bootstrap/parser/impl.dao --source bootstrap/lexer/impl.dao --source bootstrap/ascii.dao 2>/dev/null \
+INTRINSICS="$("$DAOC" mir $LARGEST_SOURCES 2>/dev/null \
   | grep -oE 'fn_ref (size_of|align_of|ptr_offset)\$[^ ]+' | sed 's/^fn_ref //' | sort -u | sed 's/\$.*//' | uniq -c | sort -rn)"
 INTRINSICS_TABLE="$(echo "$INTRINSICS" | awk 'NF {printf "| `%s` (intrinsic; inlined by the host) | %s |\n", $2, $1}')"
 if [ -z "$INSTANCES_TABLE" ]; then
@@ -121,7 +113,7 @@ LIMIT_KB="${AUDIT_MEMORY_KB:-6291456}"   # 6 GiB
 LIMIT_S="${AUDIT_SECONDS:-600}"
 STAGES="parse typecheck hir mir mono llvm"
 if [ "$REPORT_ONLY" -eq 0 ]; then
-"$DAOC" build --source bootstrap/llvm/tests.dao --source bootstrap/llvm/impl.dao --source bootstrap/mir/impl.dao --source bootstrap/hir/impl.dao --source bootstrap/typecheck/impl.dao --source bootstrap/resolver/impl.dao --source bootstrap/shared/base.dao --source bootstrap/graph/impl.dao --source bootstrap/parser/impl.dao --source bootstrap/lexer/impl.dao --source bootstrap/ascii.dao > /dev/null || { echo "audit: building the llvm suite failed"; exit 1; }
+"$DAOC" build $LARGEST_SOURCES > /dev/null || { echo "audit: building the llvm suite failed"; exit 1; }
 rm -f "$OUT/closure.txt" "$AUDIT_OUT/closure.merged"
 # The prelude alone, once: each file's parse and resolve counts, then
 # its typecheck count, for the document's prelude section.  A probe
@@ -370,7 +362,7 @@ resource_block_sites() {
   echo "### Closure surfaces: compiler implementation vs test harness"
   echo
   echo "Prelude call sites the corpus makes, split by the physical file"
-  echo "boundary Task 40 established: \`impl.dao\` and \`base.dao\` (the"
+  echo "boundary Task 40 established: every module (the"
   echo "compiler the Stage-2 crossing runs) against \`tests.dao\` (the"
   echo "bootstrap test harness).  Measurement only -- it selects no task and"
   echo "changes no column above.  String fixtures and comments are stripped"
@@ -379,8 +371,9 @@ resource_block_sites() {
   echo "call sites is needed only by the test harness (fixtures, validation,"
   echo "or reporting), not by the compiler the Stage-2 crossing runs."
   echo
-  python3 - <<'PYSPLIT'
-import pathlib, re
+  # shellcheck disable=SC2086
+  python3 - $CORPUS <<'PYSPLIT'
+import pathlib, re, sys
 prelude = {}
 for f in sorted(pathlib.Path("stdlib/core").glob("*.dao")) + sorted(pathlib.Path("stdlib/io").glob("*.dao")):
     for m in re.finditer(r'^\s*(?:extern\s+)?fn\s+([a-z_][A-Za-z0-9_]*)', f.read_text(), re.M):
@@ -402,7 +395,7 @@ def strip(s):
         i += 1
     return ''.join(out)
 lib, test = {}, {}
-files = sorted(pathlib.Path("bootstrap").glob("*/impl.dao")) + sorted(pathlib.Path("bootstrap").glob("*/tests.dao")) + [pathlib.Path("bootstrap/shared/base.dao")]
+files = [pathlib.Path(a) for a in sys.argv[1:]]
 for f in files:
     text = strip(f.read_text()); dst = test if f.name == "tests.dao" else lib
     for n in prelude:
