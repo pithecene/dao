@@ -59,7 +59,9 @@ hand):
    that stage.  Each process is bounded in virtual memory and wall
    time (`AUDIT_MEMORY_KB`, `AUDIT_SECONDS`; 6 GiB and 600 s by
    default) so a runaway run is recorded as such rather than exhausting
-   the machine.  The probe announces its stage and counts on stderr,
+   the machine.  Darwin sets no virtual-memory limit, so a run there
+   is bounded in wall time alone, and the document states which bounds
+   held for the run that it reports.  The probe announces its stage and counts on stderr,
    which is unbuffered, so a killed process still shows where it died.
    `--report-only` rewrites the document from the last run's records
    (under `<build dir>/bootstrap_audit`, out of the way of

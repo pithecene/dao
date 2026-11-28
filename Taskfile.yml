@@ -120,10 +120,9 @@ tasks:
     desc: Build one bootstrap suite from its source manifest with the host compiler and run it
     cmds:
       - |
-        manifest="bootstrap/programs/{{.PROGRAM}}.manifest"
-        entry="$(sed -n 's/^source //p' "$manifest" | head -1)"
-        [ -n "$entry" ] || { echo "no sources in $manifest" >&2; exit 1; }
-        bash bootstrap/bounded.sh {{.BUILD_DIR}}/compiler/driver/daoc build $(sed -n 's/^source /--source /p' "$manifest") && "./${entry%.dao}" {{.ARGS}}
+        sources="$(bash bootstrap/program_sources.sh {{.PROGRAM}})" || exit 1
+        entry="$(printf '%s\n' "$sources" | head -1)"
+        bash bootstrap/bounded.sh {{.BUILD_DIR}}/compiler/driver/daoc build $(printf '%s\n' "$sources" | sed 's/^/--source /') && "./${entry%.dao}" {{.ARGS}}
 
   bootstrap-test:
     desc: Build and test all bootstrap subsystems

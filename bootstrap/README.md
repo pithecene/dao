@@ -270,7 +270,7 @@ fn/extern fn/class/enum/type alias declarations, `resource` blocks
 task bootstrap-test   # every suite, this one among them
 ```
 
-The `bootstrap-test` task in `Taskfile.yml` holds the source list of `bootstrap/hir/tests.dao`.
+The manifest `bootstrap/programs/hir.manifest` holds the source list of `bootstrap/hir/tests.dao`, and the `bootstrap-test` task reads it.
 
 ### `mir/`
 
@@ -312,7 +312,7 @@ break/continue.
 task bootstrap-test   # every suite, this one among them
 ```
 
-The `bootstrap-test` task in `Taskfile.yml` holds the source list of `bootstrap/mir/tests.dao`.
+The manifest `bootstrap/programs/mir.manifest` holds the source list of `bootstrap/mir/tests.dao`, and the `bootstrap-test` task reads it.
 
 ### `llvm/`
 
@@ -369,7 +369,7 @@ expressions, break/continue, LLVM C API integration,
 task bootstrap-test   # every suite, then validate_ir over bootstrap/llvm/out
 ```
 
-The `bootstrap-test` task in `Taskfile.yml` holds the suite's source list.  The suite writes its artifacts under `bootstrap/llvm/out`, which Git ignores, and the task clears and recreates that directory first.
+The manifest `bootstrap/programs/llvm.manifest` holds the suite's source list, and the `bootstrap-test` task reads it.  The suite writes its artifacts under `bootstrap/llvm/out`, which Git ignores, and the task clears and recreates that directory first.
 
 The suite writes the IR of every fixture it lowers to
 `bootstrap/llvm/out/<test>.ll` by default, or to `<ir-dir>/<test>.ll`
@@ -431,6 +431,10 @@ probe. The probe remains as a historical artifact.
 
 - Tier B expansion (generics, concepts, extend, mode/resource)
 - Diagnostic formatting integration
+- Pass each manifest path to the host compiler as one argument.
+  `task bootstrap-test`, `stage2.sh`, and `audit_closure.sh` split a
+  program's sources on whitespace, so a path that holds a space or a
+  glob character would reach `daoc` as several arguments.
 - Move the pointer-operation codes (`ptr_op_new` and its siblings) from
   `bootstrap::typecheck` to `bootstrap::base`, so `mir` and `llvm` read
   the codes as `base::ptr_op_*`.  Both passes still import the checker

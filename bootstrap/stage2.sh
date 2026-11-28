@@ -145,13 +145,10 @@ fi
 echo "run directory: $RUN_DIR"
 echo "limits: stack=${APPLIED_STACK_KB}KiB (${STACK_MODE}), vmem=${VMEM_MODE}"
 
-# A program's sources, entry first, as its manifest under
-# bootstrap/programs/ lists them.  The test task, the crossing, the
-# audit, and the closure probe all read these manifests.
+# A program's sources, entry first, as bootstrap/program_sources.sh
+# reads them from its manifest.
 program_sources() {
-  local manifest="bootstrap/programs/$1.manifest"
-  [ -f "$manifest" ] || { echo "no source manifest for program '$1': $manifest" >&2; return 1; }
-  sed -n 's/^source //p' "$manifest"
+  bash bootstrap/program_sources.sh "$1"
 }
 
 write_manifest() {  # write_manifest <manifest-path> <output .ll> <source>...
@@ -417,9 +414,17 @@ val_accepted="$(echo "$val_line" | awk '{print $6}')"
 val_executed="$(echo "$val_line" | awk '{print $10}')"
 val_failures="$(echo "$val_line" | awk '{print $12}')"
 
-# Compute source-closure digest over every authored file feeding the crossing.
+# Compute source-closure digest over every authored file feeding the
+# crossing: the prelude, each program's manifest, and each source that a
+# manifest names.
+CLOSURE_FILES="$(ls stdlib/core/*.dao stdlib/io/*.dao bootstrap/programs/*.manifest)" || exit 1
+for p in driver lexer parser graph resolver typecheck hir mir llvm driver_tests; do
+  listed="$(program_sources "$p")" || exit 1
+  CLOSURE_FILES="$CLOSURE_FILES
+$listed"
+done
 {
-  for src in $(ls stdlib/core/*.dao stdlib/io/*.dao bootstrap/ascii.dao bootstrap/shared/base.dao bootstrap/*/impl.dao bootstrap/*/tests.dao bootstrap/driver/main.dao bootstrap/programs/*.manifest | LC_ALL=C sort -u); do
+  for src in $(printf '%s\n' "$CLOSURE_FILES" | LC_ALL=C sort -u); do
     printf '%s  %s\n' "$(sha256_file "$src")" "$src"
   done
 } > "$RUN_DIR/source_closure.sha256"
