@@ -5,8 +5,9 @@
 # prints no source, even after a valid first line.
 #   program_sources_test.sh <repo root>
 set -u
-# The reader runs from other directories, so the root is absolute.
-ROOT="$(cd "$1" && pwd)" || { echo "FAIL: no repository root at '$1'"; exit 1; }
+# The reader runs from other directories, so the root is absolute.  With
+# CDPATH set, `cd` would print the directory as well.
+ROOT="$(CDPATH= cd "$1" && pwd)" || { echo "FAIL: no repository root at '$1'"; exit 1; }
 READER="$ROOT/bootstrap/program_sources.sh"
 WORK="$(mktemp -d)" || { echo "FAIL: no scratch directory"; exit 1; }
 trap 'rm -rf "$WORK"' EXIT
