@@ -1,4 +1,5 @@
 source bootstrap/llvm/tests.dao
+source bootstrap/driver/impl.dao
 source bootstrap/llvm/impl.dao
 source bootstrap/mir/impl.dao
 source bootstrap/hir/impl.dao

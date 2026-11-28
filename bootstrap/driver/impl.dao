@@ -1,6 +1,5 @@
 module bootstrap::driver
 
-import bootstrap::lexer
 import bootstrap::graph
 import bootstrap::resolver
 import bootstrap::typecheck
@@ -151,24 +150,32 @@ class ProgramLlvm:
   program: resolver::Program
   result: llvm::LlvmTextResult
 
-fn lower_program_to_llvm(inputs: Vector<graph::SourceInput>): ProgramLlvm
-  let pg: graph::ProgramGraph = graph::program_graph_empty()
+// A whole program from its sources to concrete MIR: the module graph,
+// resolution, type checking, MIR, and monomorphization.  Each stage runs
+// in a domain of its own, so its scratch is reclaimed at the exit and
+// its result is copied out.  The backend's tests lower their programs
+// through this function as well, so the phases have one wiring.
+fn program_concrete_from_inputs(inputs: Vector<graph::SourceInput>): mir::ProgramConcrete
+  let pg = graph::program_graph_empty()
   resource memory graph =>
     pg = graph::build_program(inputs)
-  let p: resolver::Program = resolver::program_from_graph(pg)
+  let p = resolver::program_from_graph(pg)
   resource memory resolve =>
     p = resolver::program_run_resolve(p)
-  let pt: typecheck::ProgramTyped = typecheck::ProgramTyped(p, typecheck::registry_new(p.resolve.symbols, p.module_graph.modules))
+  let pt = typecheck::ProgramTyped(p, typecheck::registry_new(p.resolve.symbols, p.module_graph.modules))
   resource memory typecheck =>
     pt = typecheck::program_check(p)
-  let pm: mir::ProgramMir = mir::ProgramMir(pt.program, mir::mir_result_empty())
+  let pm = mir::ProgramMir(pt.program, mir::mir_result_empty())
   resource memory mir =>
     pm = mir::program_run_mir(pt.program)
-  let pc: mir::ProgramConcrete = mir::ProgramConcrete(pm.program, pm.mir)
+  let pc = mir::ProgramConcrete(pm.program, pm.mir)
   resource memory mono =>
     pc = mir::program_monomorphize(pt, pm)
-  let input: llvm::MirBackendInput = llvm::MirBackendInput(pc.mir, pc.program.resolve.symbols, pc.program.typecheck.types, pc.program.typecheck.type_info, llvm::BackendSource(Vector<lexer::Token>::new(), "", pc.program.module_graph))
-  return ProgramLlvm(pc.program, llvm::lower_mir_to_llvm_text(input))
+  return pc
+
+fn lower_program_to_llvm(inputs: Vector<graph::SourceInput>): ProgramLlvm
+  let pc = program_concrete_from_inputs(inputs)
+  return ProgramLlvm(pc.program, llvm::lower_mir_to_llvm_text(llvm::program_backend_input(pc)))
 
 // A diagnostic as the host prints it: `path:line:column: message`, or the
 // message alone when no source file carries it.
