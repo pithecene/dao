@@ -10,33 +10,33 @@ A construct absent here is not a bootstrap blocker whatever its Tier B status.
 
 | Construct | Count |
 |---|---|
-| `Identifier` | 42187 |
-| `CallExpr` | 16560 |
-| `Callee` | 16560 |
-| `Args` | 14537 |
-| `FieldExpr` | 13262 |
-| `BinaryExpr` | 8189 |
-| `IntLiteral` | 5782 |
-| `StringLiteral` | 5701 |
-| `LetStatement` | 5583 |
-| `Value` | 4711 |
-| `Target` | 4711 |
-| `Assignment` | 4711 |
-| `Condition` | 4059 |
-| `QualifiedName` | 3633 |
-| `Then` | 3374 |
-| `IfStatement` | 3374 |
-| `ReturnStatement` | 2861 |
+| `Identifier` | 42258 |
+| `CallExpr` | 16581 |
+| `Callee` | 16581 |
+| `Args` | 14559 |
+| `FieldExpr` | 13266 |
+| `BinaryExpr` | 8233 |
+| `IntLiteral` | 5785 |
+| `StringLiteral` | 5738 |
+| `LetStatement` | 5595 |
+| `Value` | 4717 |
+| `Target` | 4717 |
+| `Assignment` | 4717 |
+| `Condition` | 4062 |
+| `QualifiedName` | 3634 |
+| `Then` | 3377 |
+| `IfStatement` | 3377 |
+| `ReturnStatement` | 2863 |
 | `Param` | 2251 |
-| `BoolLiteral` | 1518 |
+| `BoolLiteral` | 1519 |
 | `Pattern` | 1244 |
 | `Arm` | 1244 |
+| `ExpressionStatement` | 906 |
 | `ReturnType` | 905 |
 | `FunctionDecl` | 905 |
-| `ExpressionStatement` | 902 |
 | `WhileStatement` | 685 |
-| `TypeArgs` | 640 |
-| `Else` | 611 |
+| `TypeArgs` | 641 |
+| `Else` | 613 |
 | `UnaryExpr` | 559 |
 | `Field` | 509 |
 | `Scrutinee` | 468 |
@@ -44,7 +44,7 @@ A construct absent here is not a bootstrap blocker whatever its Tier B status.
 | `Variant` | 246 |
 | `ClassDecl` | 150 |
 | `Import` | 71 |
-| `ResourceBlock` | 37 |
+| `ResourceBlock` | 38 |
 | `Module` | 18 |
 | `File` | 18 |
 | `ExprBody` | 12 |
@@ -55,203 +55,28 @@ A construct absent here is not a bootstrap blocker whatever its Tier B status.
 ## 2. Prelude functions the corpus instantiates
 
 Distinct `core::` functions the host lowers for the `llvm` suite (the largest
-program), with the number of instantiations each: the stdlib the
-bootstrap must compile for itself.
+program), by module, each with its number of instantiations: the stdlib
+the bootstrap must compile for itself.
 
-| Function | Instantiations |
-|---|---|
-| `core::vector::Vector.refreshed` | 26 |
-| `core::vector::Vector.push` | 26 |
-| `core::vector::Vector.new` | 26 |
-| `core::vector::Vector.get` | 26 |
-| `core::vector::vec_log_values_new` | 26 |
-| `core::vector::vec_fresh` | 26 |
-| `core::vector::Vector.length` | 25 |
-| `core::vector::Vector.copy_out` | 21 |
-| `core::vector::Vector.set` | 10 |
-| `core::vector::Vector.log_overwrite` | 10 |
-| `core::builtins::copy_out` | 7 |
-| `core::range::range_i64` | 5 |
-| `core::range::range` | 5 |
-| `core::hashmap::HashStorage.fresh` | 3 |
-| `core::hashmap::HashStorage.fill` | 3 |
-| `core::hashmap::HashMap.visible_slot` | 3 |
-| `core::hashmap::HashMap.set` | 3 |
-| `core::hashmap::HashMap.new` | 3 |
-| `core::hashmap::HashMap.copy_out` | 3 |
-| `core::hashmap::HashMap.contains` | 3 |
-| `core::hashmap::HashMap.compacted` | 3 |
-| `core::hashmap::HashMap.get_or` | 2 |
-| `core::hashmap::HashMap.get` | 2 |
-| `core::vector::Vector.with_capacity` | 1 |
-| `core::vector::Vector.snapshot` | 1 |
-| `core::vector::vec_track_new` | 1 |
-| `core::vector::vec_track_at` | 1 |
-| `core::vector::vec_log_head_new` | 1 |
-| `core::to_string::i64_to_string` | 1 |
-| `core::to_string::i32_to_string` | 1 |
-| `core::to_string::f64_to_string` | 1 |
-| `core::to_string::f32_to_string` | 1 |
-| `core::to_string::bool_to_string` | 1 |
-| `core::text::repeat` | 1 |
-| `core::text::join` | 1 |
-| `core::text::Builder.with_capacity` | 1 |
-| `core::text::Builder.to_string` | 1 |
-| `core::text::Builder.push_line` | 1 |
-| `core::text::Builder.push_i64` | 1 |
-| `core::text::Builder.push_i32` | 1 |
-| `core::text::Builder.push_char` | 1 |
-| `core::text::Builder.push_bool` | 1 |
-| `core::text::Builder.push` | 1 |
-| `core::text::Builder.new` | 1 |
-| `core::text::Builder.length` | 1 |
-| `core::text::Builder.is_empty` | 1 |
-| `core::string::trim_start` | 1 |
-| `core::string::trim_end` | 1 |
-| `core::string::trim` | 1 |
-| `core::string::substring` | 1 |
-| `core::string::str_compare` | 1 |
-| `core::string::starts_with` | 1 |
-| `core::string::split` | 1 |
-| `core::string::parse_i64` | 1 |
-| `core::string::parse_i32` | 1 |
-| `core::string::lines` | 1 |
-| `core::string::length` | 1 |
-| `core::string::is_ascii_space` | 1 |
-| `core::string::index_of_from` | 1 |
-| `core::string::index_of` | 1 |
-| `core::string::ends_with` | 1 |
-| `core::string::copy_out_string` | 1 |
-| `core::string::concat` | 1 |
-| `core::string::char_at` | 1 |
-| `core::range::range.resume` | 1 |
-| `core::range::range_i64.resume` | 1 |
-| `core::printable::u8.to_string` | 1 |
-| `core::printable::u64.to_string` | 1 |
-| `core::printable::u32.to_string` | 1 |
-| `core::printable::u16.to_string` | 1 |
-| `core::printable::string.to_string` | 1 |
-| `core::printable::print` | 1 |
-| `core::printable::i8.to_string` | 1 |
-| `core::printable::i64.to_string` | 1 |
-| `core::printable::i32.to_string` | 1 |
-| `core::printable::i16.to_string` | 1 |
-| `core::printable::f64.to_string` | 1 |
-| `core::printable::f32.to_string` | 1 |
-| `core::printable::bool.to_string` | 1 |
-| `core::panic::panic` | 1 |
-| `core::overflow::wrapping_sub_i8` | 1 |
-| `core::overflow::wrapping_sub_i64` | 1 |
-| `core::overflow::wrapping_sub_i16` | 1 |
-| `core::overflow::wrapping_sub` | 1 |
-| `core::overflow::wrapping_mul_i8` | 1 |
-| `core::overflow::wrapping_mul_i64` | 1 |
-| `core::overflow::wrapping_mul_i16` | 1 |
-| `core::overflow::wrapping_mul` | 1 |
-| `core::overflow::wrapping_add_i8` | 1 |
-| `core::overflow::wrapping_add_i64` | 1 |
-| `core::overflow::wrapping_add_i16` | 1 |
-| `core::overflow::wrapping_add` | 1 |
-| `core::overflow::saturating_sub_i8` | 1 |
-| `core::overflow::saturating_sub_i64` | 1 |
-| `core::overflow::saturating_sub_i16` | 1 |
-| `core::overflow::saturating_sub` | 1 |
-| `core::overflow::saturating_mul_i8` | 1 |
-| `core::overflow::saturating_mul_i64` | 1 |
-| `core::overflow::saturating_mul_i16` | 1 |
-| `core::overflow::saturating_mul` | 1 |
-| `core::overflow::saturating_add_i8` | 1 |
-| `core::overflow::saturating_add_i64` | 1 |
-| `core::overflow::saturating_add_i16` | 1 |
-| `core::overflow::saturating_add` | 1 |
-| `core::overflow::checked_sub_i8` | 1 |
-| `core::overflow::checked_sub_i64` | 1 |
-| `core::overflow::checked_sub_i16` | 1 |
-| `core::overflow::checked_sub` | 1 |
-| `core::overflow::checked_mul_i8` | 1 |
-| `core::overflow::checked_mul_i64` | 1 |
-| `core::overflow::checked_mul_i16` | 1 |
-| `core::overflow::checked_mul` | 1 |
-| `core::overflow::checked_add_i8` | 1 |
-| `core::overflow::checked_add_i64` | 1 |
-| `core::overflow::checked_add_i16` | 1 |
-| `core::overflow::checked_add` | 1 |
-| `core::numeric::u8.less_than` | 1 |
-| `core::numeric::u64.less_than` | 1 |
-| `core::numeric::u32.less_than` | 1 |
-| `core::numeric::u16.less_than` | 1 |
-| `core::numeric::i8.less_than` | 1 |
-| `core::numeric::i64.less_than` | 1 |
-| `core::numeric::i32.less_than` | 1 |
-| `core::numeric::i16.less_than` | 1 |
-| `core::numeric::f64.less_than` | 1 |
-| `core::numeric::f32.less_than` | 1 |
-| `core::math::abs_f64` | 1 |
-| `core::math::abs` | 1 |
-| `core::hashmap::hash_meta_fresh` | 1 |
-| `core::hashmap::hash_meta_empty` | 1 |
-| `core::hashmap::hash_index` | 1 |
-| `core::hashable::u8.hash` | 1 |
-| `core::hashable::u64.hash` | 1 |
-| `core::hashable::u32.hash` | 1 |
-| `core::hashable::u16.hash` | 1 |
-| `core::hashable::string.hash` | 1 |
-| `core::hashable::i8.hash` | 1 |
-| `core::hashable::i64.hash` | 1 |
-| `core::hashable::i32.hash` | 1 |
-| `core::hashable::i16.hash` | 1 |
-| `core::hashable::hash_u64` | 1 |
-| `core::hashable::hash_string` | 1 |
-| `core::hashable::hash_i64` | 1 |
-| `core::hashable::combine_hash` | 1 |
-| `core::hashable::bool.hash` | 1 |
-| `core::equatable::u8.eq` | 1 |
-| `core::equatable::u64.eq` | 1 |
-| `core::equatable::u32.eq` | 1 |
-| `core::equatable::u16.eq` | 1 |
-| `core::equatable::string.eq` | 1 |
-| `core::equatable::i8.eq` | 1 |
-| `core::equatable::i64.eq` | 1 |
-| `core::equatable::i32.eq` | 1 |
-| `core::equatable::i16.eq` | 1 |
-| `core::equatable::f64.eq` | 1 |
-| `core::equatable::f32.eq` | 1 |
-| `core::equatable::bool.eq` | 1 |
-| `core::diagnostic::make_warning` | 1 |
-| `core::diagnostic::make_note` | 1 |
-| `core::diagnostic::make_error` | 1 |
-| `core::convert::u8_to_u64` | 1 |
-| `core::convert::u8_to_u32` | 1 |
-| `core::convert::u64_to_i64` | 1 |
-| `core::convert::u32_to_u8` | 1 |
-| `core::convert::u32_to_u64` | 1 |
-| `core::convert::u32_to_u16` | 1 |
-| `core::convert::u32_to_i64` | 1 |
-| `core::convert::u32_to_i32` | 1 |
-| `core::convert::u16_to_u64` | 1 |
-| `core::convert::u16_to_u32` | 1 |
-| `core::convert::to_i64` | 1 |
-| `core::convert::to_f64` | 1 |
-| `core::convert::i8_to_i64` | 1 |
-| `core::convert::i8_to_i32` | 1 |
-| `core::convert::i64_to_u64` | 1 |
-| `core::convert::i64_to_i32` | 1 |
-| `core::convert::i64_to_f64` | 1 |
-| `core::convert::i64_to_f32` | 1 |
-| `core::convert::i32_to_u32` | 1 |
-| `core::convert::i32_to_i8` | 1 |
-| `core::convert::i32_to_i16` | 1 |
-| `core::convert::i32_to_f32` | 1 |
-| `core::convert::i16_to_i64` | 1 |
-| `core::convert::i16_to_i32` | 1 |
-| `core::convert::f64_to_i64` | 1 |
-| `core::convert::f64_to_i32` | 1 |
-| `core::convert::f64_to_f32` | 1 |
-| `core::convert::f32_to_i64` | 1 |
-| `core::convert::f32_to_i32` | 1 |
-| `core::convert::f32_to_f64` | 1 |
-| `size_of` (intrinsic; inlined by the host) | 56 |
-| `align_of` (intrinsic; inlined by the host) | 56 |
+| Module | Functions | Instantiations | Each function ×its instantiations |
+|---|---:|---:|---|
+| `core::builtins` | 1 | 7 | `copy_out` ×7 |
+| `core::convert` | 30 | 30 | `u8_to_u64` ×1, `u8_to_u32` ×1, `u64_to_i64` ×1, `u32_to_u8` ×1, `u32_to_u64` ×1, `u32_to_u16` ×1, `u32_to_i64` ×1, `u32_to_i32` ×1, `u16_to_u64` ×1, `u16_to_u32` ×1, `to_i64` ×1, `to_f64` ×1, `i8_to_i64` ×1, `i8_to_i32` ×1, `i64_to_u64` ×1, `i64_to_i32` ×1, `i64_to_f64` ×1, `i64_to_f32` ×1, `i32_to_u32` ×1, `i32_to_i8` ×1, `i32_to_i16` ×1, `i32_to_f32` ×1, `i16_to_i64` ×1, `i16_to_i32` ×1, `f64_to_i64` ×1, `f64_to_i32` ×1, `f64_to_f32` ×1, `f32_to_i64` ×1, `f32_to_i32` ×1, `f32_to_f64` ×1 |
+| `core::diagnostic` | 3 | 3 | `make_warning` ×1, `make_note` ×1, `make_error` ×1 |
+| `core::equatable` | 12 | 12 | `u8.eq` ×1, `u64.eq` ×1, `u32.eq` ×1, `u16.eq` ×1, `string.eq` ×1, `i8.eq` ×1, `i64.eq` ×1, `i32.eq` ×1, `i16.eq` ×1, `f64.eq` ×1, `f32.eq` ×1, `bool.eq` ×1 |
+| `core::hashable` | 14 | 14 | `u8.hash` ×1, `u64.hash` ×1, `u32.hash` ×1, `u16.hash` ×1, `string.hash` ×1, `i8.hash` ×1, `i64.hash` ×1, `i32.hash` ×1, `i16.hash` ×1, `hash_u64` ×1, `hash_string` ×1, `hash_i64` ×1, `combine_hash` ×1, `bool.hash` ×1 |
+| `core::hashmap` | 13 | 31 | `HashStorage.fresh` ×3, `HashStorage.fill` ×3, `HashMap.visible_slot` ×3, `HashMap.set` ×3, `HashMap.new` ×3, `HashMap.copy_out` ×3, `HashMap.contains` ×3, `HashMap.compacted` ×3, `HashMap.get_or` ×2, `HashMap.get` ×2, `hash_meta_fresh` ×1, `hash_meta_empty` ×1, `hash_index` ×1 |
+| `core::math` | 2 | 2 | `abs_f64` ×1, `abs` ×1 |
+| `core::numeric` | 10 | 10 | `u8.less_than` ×1, `u64.less_than` ×1, `u32.less_than` ×1, `u16.less_than` ×1, `i8.less_than` ×1, `i64.less_than` ×1, `i32.less_than` ×1, `i16.less_than` ×1, `f64.less_than` ×1, `f32.less_than` ×1 |
+| `core::overflow` | 36 | 36 | `wrapping_sub_i8` ×1, `wrapping_sub_i64` ×1, `wrapping_sub_i16` ×1, `wrapping_sub` ×1, `wrapping_mul_i8` ×1, `wrapping_mul_i64` ×1, `wrapping_mul_i16` ×1, `wrapping_mul` ×1, `wrapping_add_i8` ×1, `wrapping_add_i64` ×1, `wrapping_add_i16` ×1, `wrapping_add` ×1, `saturating_sub_i8` ×1, `saturating_sub_i64` ×1, `saturating_sub_i16` ×1, `saturating_sub` ×1, `saturating_mul_i8` ×1, `saturating_mul_i64` ×1, `saturating_mul_i16` ×1, `saturating_mul` ×1, `saturating_add_i8` ×1, `saturating_add_i64` ×1, `saturating_add_i16` ×1, `saturating_add` ×1, `checked_sub_i8` ×1, `checked_sub_i64` ×1, `checked_sub_i16` ×1, `checked_sub` ×1, `checked_mul_i8` ×1, `checked_mul_i64` ×1, `checked_mul_i16` ×1, `checked_mul` ×1, `checked_add_i8` ×1, `checked_add_i64` ×1, `checked_add_i16` ×1, `checked_add` ×1 |
+| `core::panic` | 1 | 1 | `panic` ×1 |
+| `core::printable` | 13 | 13 | `u8.to_string` ×1, `u64.to_string` ×1, `u32.to_string` ×1, `u16.to_string` ×1, `string.to_string` ×1, `print` ×1, `i8.to_string` ×1, `i64.to_string` ×1, `i32.to_string` ×1, `i16.to_string` ×1, `f64.to_string` ×1, `f32.to_string` ×1, `bool.to_string` ×1 |
+| `core::range` | 4 | 12 | `range_i64` ×5, `range` ×5, `range.resume` ×1, `range_i64.resume` ×1 |
+| `core::string` | 18 | 18 | `trim_start` ×1, `trim_end` ×1, `trim` ×1, `substring` ×1, `str_compare` ×1, `starts_with` ×1, `split` ×1, `parse_i64` ×1, `parse_i32` ×1, `lines` ×1, `length` ×1, `is_ascii_space` ×1, `index_of_from` ×1, `index_of` ×1, `ends_with` ×1, `copy_out_string` ×1, `concat` ×1, `char_at` ×1 |
+| `core::text` | 13 | 13 | `repeat` ×1, `join` ×1, `Builder.with_capacity` ×1, `Builder.to_string` ×1, `Builder.push_line` ×1, `Builder.push_i64` ×1, `Builder.push_i32` ×1, `Builder.push_char` ×1, `Builder.push_bool` ×1, `Builder.push` ×1, `Builder.new` ×1, `Builder.length` ×1, `Builder.is_empty` ×1 |
+| `core::to_string` | 5 | 5 | `i64_to_string` ×1, `i32_to_string` ×1, `f64_to_string` ×1, `f32_to_string` ×1, `bool_to_string` ×1 |
+| `core::vector` | 15 | 227 | `Vector.refreshed` ×26, `Vector.push` ×26, `Vector.new` ×26, `Vector.get` ×26, `vec_log_values_new` ×26, `vec_fresh` ×26, `Vector.length` ×25, `Vector.copy_out` ×21, `Vector.set` ×10, `Vector.log_overwrite` ×10, `Vector.with_capacity` ×1, `Vector.snapshot` ×1, `vec_track_new` ×1, `vec_track_at` ×1, `vec_log_head_new` ×1 |
+| `intrinsic (inlined by the host)` | 2 | 112 | `size_of` ×56, `align_of` ×56 |
 
 The intrinsic family is counted from the MIR (distinct specializations
 of each), since the host lowers every specialization inline and emits no
@@ -273,14 +98,14 @@ it died and why.
 
 | Program | Peak MiB | Seconds | lex | parse | resolve | typecheck | hir | mir | mono | llvm | runs | First blocking diagnostic |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
-| lexer | 62 | 5 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 126 / 126 passed | — |
-| parser | 95 | 1 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 90 / 90 passed | — |
-| graph | 94 | 2 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 12 / 12 passed | — |
-| resolver | 137 | 1 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 66 / 66 passed | — |
+| lexer | 65 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 126 / 126 passed | — |
+| parser | 92 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 90 / 90 passed | — |
+| graph | 92 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 12 / 12 passed | — |
+| resolver | 136 | 1 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 66 / 66 passed | — |
 | typecheck | 527 | 2 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 400 / 400 passed | — |
-| hir | 521 | 2 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 50 / 50 tests passed | — |
-| mir | 556 | 2 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 61 / 61 tests passed | — |
-| llvm | 625 | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 64 / 64 tests passed | — |
+| hir | 526 | 4 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 50 / 50 tests passed | — |
+| mir | 559 | 2 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 61 / 61 tests passed | — |
+| llvm | 624 | 2 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 66 / 66 tests passed | — |
 
 ### What each stage rejects
 
@@ -351,7 +176,7 @@ next.  Sites per program against the parse column above:
 | typecheck | 313 | 0 | 0 |
 | hir | 272 | 4 | 0 |
 | mir | 431 | 8 | 0 |
-| llvm | 513 | 37 | 0 |
+| llvm | 514 | 38 | 0 |
 
 ### Closure surfaces: compiler implementation vs test harness
 
@@ -367,28 +192,32 @@ or reporting), not by the compiler the Stage-2 crossing runs.
 
 | Prelude function | Compiler | Harness |
 |---|---:|---:|
-| `to_i64` | 1774 | 191 |
-| `print` | 0 | 879 |
-| `new` | 485 | 167 |
-| `i64_to_string` | 260 | 302 |
-| `substring` | 38 | 12 |
-| `index_of` | 6 | 28 |
-| `read_file` | 0 | 33 |
-| `length` | 20 | 12 |
+| `to_i64` | 1808 | 205 |
+| `print` | 0 | 911 |
+| `new` | 491 | 171 |
+| `i64_to_string` | 271 | 302 |
+| `substring` | 41 | 10 |
+| `length` | 23 | 17 |
+| `index_of` | 8 | 29 |
+| `read_file` | 0 | 32 |
 | `make_error` | 25 | 0 |
-| `char_at` | 20 | 0 |
+| `char_at` | 23 | 2 |
 | `bool_to_string` | 2 | 16 |
+| `eprint` | 6 | 12 |
+| `write_file` | 1 | 17 |
 | `file_exists` | 0 | 18 |
-| `i32_to_string` | 0 | 15 |
-| `eprint` | 0 | 12 |
-| `starts_with` | 8 | 3 |
-| `write_file` | 1 | 7 |
+| `starts_with` | 10 | 7 |
+| `i32_to_string` | 0 | 17 |
+| `arg_count` | 0 | 2 |
+| `arg_at` | 0 | 2 |
+| `try_read_file` | 2 | 0 |
 | `make_warning` | 0 | 1 |
 | `panic` | 1 | 0 |
+| `ends_with` | 0 | 1 |
 | `str_compare` | 1 | 0 |
-| `arg_count` | 0 | 1 |
-| `arg_at` | 0 | 1 |
-| **Total** | **2641** | **1698** |
+| `lines` | 0 | 1 |
+| `args` | 1 | 0 |
+| **Total** | **2714** | **1773** |
 
 ## 4. Reading the matrix
 
