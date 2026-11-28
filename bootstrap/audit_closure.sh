@@ -83,6 +83,8 @@ INVENTORY="$(awk -v labels="$LABELS" 'BEGIN { n = split(labels, a, "\n"); for (i
 # The largest program: the backend's suite, which imports every pass.
 # shellcheck disable=SC2046
 LARGEST_SOURCES="$(program_sources llvm | sed 's/^/--source /' | tr '\n' ' ')"
+# The host writes the suite beside its entry source, the manifest's first.
+PROBE_BIN="./$(program_sources llvm | head -1 | sed 's/\.dao$//')"
 INSTANCES="$("$DAOC" llvm-ir $LARGEST_SOURCES 2>/dev/null \
   | grep -oE 'define [^@]*@"core::[^"]*"' | sed -E 's/.*@"//; s/"$//; s/\$.*//' | sort | uniq -c | sort -rn)"
 INSTANCES_TABLE="$(echo "$INSTANCES" | awk 'NF {printf "| `%s` | %s |\n", $2, $1}')"
@@ -119,7 +121,7 @@ rm -f "$OUT/closure.txt" "$AUDIT_OUT/closure.merged"
 # its typecheck count, for the document's prelude section.  A probe
 # that dies leaves the lines it wrote before dying, and why it died.
 printf 'prelude\tprelude' > "$OUT/.closure_probe"
-( ulimit -v "$LIMIT_KB"; timeout "$LIMIT_S" ./bootstrap/llvm/tests ) > "$AUDIT_OUT/probe-prelude.log" 2>&1
+( ulimit -v "$LIMIT_KB"; timeout "$LIMIT_S" "$PROBE_BIN" ) > "$AUDIT_OUT/probe-prelude.log" 2>&1
 prelude_status=$?
 rm -f "$OUT/closure.txt" "$AUDIT_OUT/probe-prelude.died"
 if [ "$prelude_status" -eq 124 ]; then
@@ -138,7 +140,7 @@ for p in $PROGRAMS; do
     printf '%s\t%s' "$p" "$stage" > "$OUT/.closure_probe"
     rm -f "$OUT/closure.txt"
     start=$SECONDS
-    ( ulimit -v "$LIMIT_KB"; /usr/bin/time -f 'probe: peak_rss_kb=%M' -o "$AUDIT_OUT/probe-$p.time" timeout "$LIMIT_S" ./bootstrap/llvm/tests ) > "$AUDIT_OUT/probe-$p-$stage.log" 2>&1
+    ( ulimit -v "$LIMIT_KB"; /usr/bin/time -f 'probe: peak_rss_kb=%M' -o "$AUDIT_OUT/probe-$p.time" timeout "$LIMIT_S" "$PROBE_BIN" ) > "$AUDIT_OUT/probe-$p-$stage.log" 2>&1
     status=$?
     elapsed=$((SECONDS - start))
     cat "$AUDIT_OUT/probe-$p-$stage.log" >> "$AUDIT_OUT/probe-$p.log"
@@ -311,13 +313,13 @@ resource_block_sites() {
   done
   echo "### The prelude through the bootstrap"
   echo
-  echo "The \`lex\` and \`parse\` columns read the compiler program's own file alone."
+  echo "The \`lex\` and \`parse\` columns read each of the compiler program's own sources alone."
   echo "Every later column is measured"
   echo "with the prelude in the program -- every module under \`stdlib/core/\` and"
   echo "\`stdlib/io/\` (CONTRACT_MODULE_SYSTEM.md §7), loaded as declarations,"
   echo "whatever the bootstrap parser keeps of each file; the \`hir\` and \`mir\`"
   echo "columns count what program-level lowering (\`program_run_hir\`,"
-  echo "\`program_run_mir\`) adds for the compiler program's own file; \`mono\`"
+  echo "\`program_run_mir\`) adds for the compiler program's own sources; \`mono\`"
   echo "and \`llvm\` what monomorphization and the backend add over the whole"
   echo "program; \`runs\` is the program as the bootstrap compiled it, linked with"
   echo "the runtime and run: its suite's result."
