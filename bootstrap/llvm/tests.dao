@@ -281,14 +281,6 @@ fn closure_manifest_sources(manifest: string): Vector<string>
 
 // One stage per process, from source: the bootstrap frees nothing, so
 // a stage's cost can only be measured alone.  `parse` reports the
-// lexer's and the parser's counts (the parser's list begins with the
-// lexer's), `typecheck` the resolver's and the type checker's (one
-// program pipeline, run once), and `hir`, `mir`, `llvm` their own.
-// Each pass's list begins with what it was handed, so a pass's own
-// diagnostics are the tail past that baseline -- counted, reported,
-// and used for the first diagnostic.
-// One stage per process, from source: the bootstrap frees nothing, so
-// a stage's cost can only be measured alone.  `parse` reports the
 // lexer's and the parser's counts over each source (the parser's list
 // begins with the lexer's), `typecheck` the resolver's and the type
 // checker's (one program pipeline, run once), and `hir`, `mir`, `llvm`

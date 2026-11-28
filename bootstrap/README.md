@@ -431,9 +431,6 @@ probe. The probe remains as a historical artifact.
 
 - Tier B expansion (generics, concepts, extend, mode/resource)
 - Diagnostic formatting integration
-- Regenerate `docs/bootstrap_closure.md` with `task bootstrap-audit` on
-  Linux.  The closure probe now counts every source that a program's
-  manifest under `programs/` lists, and the document predates that.
 - Move the pointer-operation codes (`ptr_op_new` and its siblings) from
   `bootstrap::typecheck` to `bootstrap::base`, so `mir` and `llvm` read
   the codes as `base::ptr_op_*`.  Both passes still import the checker
