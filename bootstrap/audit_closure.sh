@@ -148,9 +148,10 @@ LIMIT_S="${AUDIT_SECONDS:-600}"
 if [ "$REPORT_ONLY" -eq 0 ]; then
   # The ceiling is a positive count of KiB, with or without leading
   # zeroes: any other value, `unlimited` among them, would be recorded
-  # as a bound that never held.
+  # as a bound that never held.  At most 15 digits, so the arithmetic
+  # below keeps the value that was asked for.
   case "$LIMIT_KB" in
-    ''|*[!0-9]*) echo "audit: AUDIT_MEMORY_KB must be a positive whole number of KiB, got '$LIMIT_KB'"; exit 1 ;;
+    ''|*[!0-9]*|????????????????*) echo "audit: AUDIT_MEMORY_KB must be a positive whole number of KiB of at most 15 digits, got '$LIMIT_KB'"; exit 1 ;;
   esac
   LIMIT_KB="$((10#$LIMIT_KB))"
   [ "$LIMIT_KB" -gt 0 ] || { echo "audit: AUDIT_MEMORY_KB must be a positive whole number of KiB, got zero"; exit 1; }

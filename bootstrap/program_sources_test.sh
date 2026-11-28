@@ -5,11 +5,12 @@
 # prints no source, even after a valid first line.
 #   program_sources_test.sh <repo root>
 set -u
-ROOT="$1"
+# The reader runs from other directories, so the root is absolute.
+ROOT="$(cd "$1" && pwd)" || { echo "FAIL: no repository root at '$1'"; exit 1; }
 READER="$ROOT/bootstrap/program_sources.sh"
-WORK="$(mktemp -d)"
+WORK="$(mktemp -d)" || { echo "FAIL: no scratch directory"; exit 1; }
 trap 'rm -rf "$WORK"' EXIT
-mkdir -p "$WORK/bootstrap/programs"
+mkdir -p "$WORK/bootstrap/programs" || { echo "FAIL: no scratch directory for manifests"; exit 1; }
 failures=0
 
 fail() { echo "FAIL: $*"; failures=$((failures + 1)); }
@@ -19,8 +20,12 @@ fail() { echo "FAIL: $*"; failures=$((failures + 1)); }
 # With no <manifest>, the program has none.
 reads() {
   local program="$1" status="$2" output="$3"
-  # shellcheck disable=SC2059
-  [ "$#" -lt 4 ] || printf "$4" > "$WORK/bootstrap/programs/$program.manifest"
+  # A manifest that was not written would read as a refusal, so a
+  # failed write fails the case before the reader runs.
+  if [ "$#" -ge 4 ]; then
+    # shellcheck disable=SC2059
+    printf "$4" > "$WORK/bootstrap/programs/$program.manifest" || { fail "$program: could not write its manifest"; return; }
+  fi
   local got got_status
   got="$(cd "$WORK" && bash "$READER" "$program" 2> /dev/null)"; got_status=$?
   [ "$got_status" -eq "$status" ] || fail "$program: expected status $status, got $got_status"
@@ -28,7 +33,8 @@ reads() {
 }
 
 two="$(printf 'a.dao\nb.dao')"
-reads in_order 0 "$two" 'source a.dao\nsource b.dao\n'
+# The manifest's order, not the alphabet's: the entry comes first.
+reads in_order 0 "$(printf 'b.dao\na.dao')" 'source b.dao\nsource a.dao\n'
 reads crlf 0 "$two" 'source a.dao\r\nsource b.dao\r\n'
 reads blank_lines 0 "$two" '\nsource a.dao\n\nsource b.dao\n'
 reads absent 1 ''
