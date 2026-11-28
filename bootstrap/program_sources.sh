@@ -4,9 +4,11 @@
 # lists them.
 #
 # A manifest holds `source <path>` lines, and blank lines, and nothing
-# else.  A manifest that is missing, lists no source, or holds any other
-# line prints no source and exits 1, so a misspelt directive fails the
-# caller instead of shrinking the program.  The test task, the crossing,
+# else.  A path holds no blank and no glob character, because the
+# callers pass each line to a compiler as one argument.  A line may end
+# with a carriage return.  A manifest that is missing, lists no source,
+# or holds any other line prints no source and exits 1, so a misspelt
+# directive fails the caller instead of shrinking the program.  The test task, the crossing,
 # and the closure audit read every program through this script, and the
 # closure probe in llvm/tests.dao applies the same rule.
 #
@@ -31,11 +33,12 @@ if [ ! -f "$manifest" ]; then
 fi
 
 # The status is awk's: 1 for a line that is no source, or for no source.
-sources="$(tr -d '\r' < "$manifest" | awk '
-  /^source ./ { print substr($0, 8); listed = 1; next }
+sources="$(awk '
+  { sub(/\r$/, "") }
+  /^source [^ \t*?[]+$/ { print substr($0, 8); listed = 1; next }
   /^$/ { next }
   { printf "program_sources: line %d is not `source <path>`: %s\n", NR, $0 > "/dev/stderr"; refused = 1 }
-  END { if (refused || !listed) exit 1 }')" || {
+  END { if (refused || !listed) exit 1 }' "$manifest")" || {
   echo "program_sources: $manifest must hold \`source <path>\` lines and no other" >&2
   exit 1
 }

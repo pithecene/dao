@@ -69,10 +69,10 @@ sources_of() {
 # share their modules.
 CORPUS="$(sources_of $PROGRAMS)" || exit 1
 CORPUS="$(printf '%s\n' "$CORPUS" | LC_ALL=C sort -u)"
-# The same over every manifest, the driver's two among them: the
-# compiler that the crossing runs, and every test harness.
-# shellcheck disable=SC2046
-EVERY_SOURCE="$(sources_of $(ls bootstrap/programs/*.manifest | sed 's|.*/||; s|\.manifest$||'))" || exit 1
+# The same with the driver's two programs, each of which must have its
+# manifest: the compiler that the crossing runs, and every test harness.
+# shellcheck disable=SC2086
+EVERY_SOURCE="$(sources_of $PROGRAMS driver driver_tests)" || exit 1
 EVERY_SOURCE="$(printf '%s\n' "$EVERY_SOURCE" | LC_ALL=C sort -u)"
 : > "$AUDIT_OUT/inventory.ast"
 for src in $CORPUS; do
@@ -138,11 +138,14 @@ fi
 # bootstrap run is recorded as such instead of exhausting the machine.
 LIMIT_KB="${AUDIT_MEMORY_KB:-6291456}"   # 6 GiB
 LIMIT_S="${AUDIT_SECONDS:-600}"
+# The ceiling as the run's record states it: the KiB that were applied,
+# and the same in GiB without rounding to a whole one.
+LIMIT_TEXT="$(awk -v kb="$LIMIT_KB" 'BEGIN { printf "%g GiB (%d KiB)", kb / 1048576, kb }')"
 # Darwin has no virtual-memory limit to set, so a probe there is bounded
 # in time alone, and the document says which bound held.
 if ( ulimit -v "$LIMIT_KB" ) > /dev/null 2>&1; then
-  MEMORY_BOUND="memory bound $((LIMIT_KB / 1048576)) GiB"
-  BOUNDS="bounded to $((LIMIT_KB / 1048576)) GiB of virtual memory and ${LIMIT_S} s"
+  MEMORY_BOUND="memory bound $LIMIT_TEXT"
+  BOUNDS="bounded to $LIMIT_TEXT of virtual memory and ${LIMIT_S} s"
 elif [ "$(uname -s)" = "Darwin" ]; then
   MEMORY_BOUND="no memory bound on Darwin"
   BOUNDS="bounded to ${LIMIT_S} s, with no memory bound on Darwin"
@@ -158,7 +161,7 @@ bounded_probe() {
 # time in seconds written to $1.  `time` runs inside the bound, so it
 # measures the probe alone and not the bound's watchdog.  GNU time
 # reports KiB under a format, and Darwin's reports bytes.  A probe that
-# the bound ends leaves no record.
+# the bound ends leaves no record, so its peak reads as unavailable.
 timed_probe() {
   local record="$1"; shift
   rm -f "$record" "$record.raw"
@@ -168,7 +171,7 @@ timed_probe() {
     [ -f "$record.raw" ] && awk '
       / real / { seconds = $1 }
       /maximum resident set size/ { peak = $1 / 1024 }
-      END { printf "probe: peak_rss_kb=%d seconds=%s\n", peak, seconds }' "$record.raw" > "$record"
+      END { if (seconds != "") printf "probe: peak_rss_kb=%d seconds=%s\n", peak, seconds }' "$record.raw" > "$record"
     return "$status"
   fi
   bounded_probe /usr/bin/time -f 'probe: peak_rss_kb=%M seconds=%e' -o "$record" "$@"
@@ -178,7 +181,9 @@ if [ "$REPORT_ONLY" -eq 0 ]; then
 # The host prints the path of the program that it built, on its last line.
 PROBE_BIN="$(bash bootstrap/bounded.sh "$DAOC" build $LARGEST_SOURCES | tail -1)"
 [ -x "$PROBE_BIN" ] || { echo "audit: building the llvm suite failed"; exit 1; }
-rm -f "$OUT/closure.txt" "$AUDIT_OUT/closure.merged"
+# A run replaces the last one's records as a whole: the matrix and the
+# host record go first, so an interrupted run leaves nothing to report.
+rm -f "$OUT/closure.txt" "$AUDIT_OUT/closure.merged" "$AUDIT_OUT/closure.txt" "$AUDIT_OUT/host.txt"
 # The host and the bounds of this run, for every later report of it.
 printf '%s %s\n%s\n' "$(uname -s)" "$(uname -m)" "$BOUNDS" > "$AUDIT_OUT/host.txt"
 # The prelude alone, once: each file's parse and resolve counts, then
@@ -209,10 +214,12 @@ for p in $PROGRAMS; do
     # The probe's own wall time, or the whole interval for a probe that
     # the bound ended before `time` could record it.
     elapsed="$(grep -oE 'seconds=[0-9.]+' "$AUDIT_OUT/probe-$p.time" 2>/dev/null | tail -1 | cut -d= -f2)"
-    elapsed="$(printf '%.0f' "${elapsed:-$((SECONDS - start))}")"
+    elapsed="${elapsed:-$((SECONDS - start))}"
     cat "$AUDIT_OUT/probe-$p-$stage.log" >> "$AUDIT_OUT/probe-$p.log"
     peak_kb="$(grep -oE 'peak_rss_kb=[0-9]+' "$AUDIT_OUT/probe-$p.time" 2>/dev/null | tail -1 | cut -d= -f2)"
-    peak_mb=$(( ${peak_kb:-0} / 1024 ))
+    # No record is no measurement, and never a peak of zero.
+    peak_mb="unavailable"
+    [ -n "$peak_kb" ] && peak_mb=$((peak_kb / 1024))
     # The deepest stage attempted is the cost of one self-compilation
     # attempt through that stage: its peak and time are the program's.
     deepest="$stage"; deepest_peak=$peak_mb; deepest_seconds=$elapsed
@@ -296,6 +303,56 @@ resource_block_sites() {
   count="$(cat $(sources_of "$1") 2>/dev/null | grep -c -E '^[[:space:]]*resource[[:space:]]+[a-z]+[[:space:]]+[A-Za-z_]+[[:space:]]*=>' || true)"
   printf '%s' "${count:-0}"
 }
+
+# The call sites of each prelude function, as `total, declaration order,
+# name, compiler, harness` lines.  The count runs before the report
+# opens, so a source that cannot be read stops the audit.
+call_sites() {
+  # Prelude functions come first on the command line, then the corpus.
+  # One pass per source line: string contents and comments are dropped,
+  # and each identifier that a `(` follows is one call site, unless a
+  # name or a `.` precedes it.
+  # shellcheck disable=SC2046,SC2086
+  awk -v prelude_files="$(ls stdlib/core/*.dao stdlib/io/*.dao | wc -l | tr -d '[:space:]')" '
+    FNR == 1 { file++; in_harness = (FILENAME ~ /(^|\/)tests\.dao$/) }
+    file <= prelude_files {
+      if (match($0, /^[ \t]*(extern[ \t]+)?fn[ \t]+[a-z_][A-Za-z0-9_]*/)) {
+        name = substr($0, RSTART, RLENGTH)
+        sub(/^.*[ \t]/, "", name)
+        if (!(name in declared)) declared[name] = ++names
+      }
+      next
+    }
+    {
+      code = ""; in_string = 0; n = length($0)
+      for (i = 1; i <= n; i++) {
+        c = substr($0, i, 1)
+        if (in_string) {
+          if (c == "\\" && i < n) i++
+          else if (c == "\"") { in_string = 0; code = code c }
+        } else if (c == "\"") { in_string = 1; code = code c }
+        else if (c == "/" && substr($0, i + 1, 1) == "/") break
+        else code = code c
+      }
+      at = 1
+      while (match(substr(code, at), /[A-Za-z_][A-Za-z0-9_]*/)) {
+        start = at + RSTART - 1
+        name = substr(code, start, RLENGTH)
+        at = start + RLENGTH
+        before = (start > 1) ? substr(code, start - 1, 1) : ""
+        if ((name in declared) && before !~ /[A-Za-z0-9_.]/ && substr(code, at) ~ /^[ \t]*\(/) {
+          if (in_harness) harness[name]++; else compiler[name]++
+        }
+      }
+    }
+    END {
+      for (name in declared)
+        if (compiler[name] + harness[name] > 0)
+          printf "%d\t%d\t%s\t%d\t%d\n", compiler[name] + harness[name], declared[name], name, compiler[name], harness[name]
+    }
+  ' $(ls stdlib/core/*.dao stdlib/io/*.dao | LC_ALL=C sort) $EVERY_SOURCE
+}
+CALL_SITES="$(call_sites)" || { echo "audit: counting the corpus's call sites failed"; exit 1; }
 
 {
   echo "# Bootstrap Closure — Dao"
@@ -442,49 +499,7 @@ resource_block_sites() {
   echo "call sites is needed only by the test harness (fixtures, validation,"
   echo "or reporting), not by the compiler the Stage-2 crossing runs."
   echo
-  # Prelude functions come first on the command line, then the corpus.
-  # One pass per source line: string contents and comments are dropped,
-  # and each identifier that a `(` follows is one call site, unless a
-  # name or a `.` precedes it.
-  # shellcheck disable=SC2046,SC2086
-  awk -v prelude_files="$(ls stdlib/core/*.dao stdlib/io/*.dao | wc -l | tr -d '[:space:]')" '
-    FNR == 1 { file++; in_harness = (FILENAME ~ /(^|\/)tests\.dao$/) }
-    file <= prelude_files {
-      if (match($0, /^[ \t]*(extern[ \t]+)?fn[ \t]+[a-z_][A-Za-z0-9_]*/)) {
-        name = substr($0, RSTART, RLENGTH)
-        sub(/^.*[ \t]/, "", name)
-        if (!(name in declared)) declared[name] = ++names
-      }
-      next
-    }
-    {
-      code = ""; in_string = 0; n = length($0)
-      for (i = 1; i <= n; i++) {
-        c = substr($0, i, 1)
-        if (in_string) {
-          if (c == "\\" && i < n) i++
-          else if (c == "\"") { in_string = 0; code = code c }
-        } else if (c == "\"") { in_string = 1; code = code c }
-        else if (c == "/" && substr($0, i + 1, 1) == "/") break
-        else code = code c
-      }
-      at = 1
-      while (match(substr(code, at), /[A-Za-z_][A-Za-z0-9_]*/)) {
-        start = at + RSTART - 1
-        name = substr(code, start, RLENGTH)
-        at = start + RLENGTH
-        before = (start > 1) ? substr(code, start - 1, 1) : ""
-        if ((name in declared) && before !~ /[A-Za-z0-9_.]/ && substr(code, at) ~ /^[ \t]*\(/) {
-          if (in_harness) harness[name]++; else compiler[name]++
-        }
-      }
-    }
-    END {
-      for (name in declared)
-        if (compiler[name] + harness[name] > 0)
-          printf "%d\t%d\t%s\t%d\t%d\n", compiler[name] + harness[name], declared[name], name, compiler[name], harness[name]
-    }
-  ' $(ls stdlib/core/*.dao stdlib/io/*.dao | LC_ALL=C sort) $EVERY_SOURCE \
+  printf '%s\n' "$CALL_SITES" \
     | sort -t "$(printf '\t')" -k1,1nr -k2,2n \
     | awk -F'\t' 'BEGIN { print "| Prelude function | Compiler | Harness |"; print "|---|---:|---:|" }
         { printf "| `%s` | %d | %d |\n", $3, $4, $5; compiler += $4; harness += $5 }

@@ -75,6 +75,8 @@ else
 fi
 
 STAGE1_DIR="$RUN_DIR/stage1"
+# The suites that the stage-2 compiler compiles and runs, beside the driver.
+SUITES="lexer parser graph resolver typecheck hir mir llvm driver_tests"
 LLVM_OUT="$RUN_DIR/llvm_out"
 DRIVER_TEST_WORK="$RUN_DIR/driver_tests_work"
 SMOKE_DIR="$RUN_DIR/smoke"
@@ -369,7 +371,7 @@ echo "stage 3: linked binary passed smoke, order-determinism, and fail-closed ch
 echo "the suites, compiled by the stage-2 compiler"
 failures=0
 SUITES_JSON=""
-for p in lexer parser graph resolver typecheck hir mir llvm driver_tests; do
+for p in $SUITES; do
   # shellcheck disable=SC2046
   if ! compile_with "$RUN_DIR/stage2" "$RUN_DIR/$p.ll" $(program_sources "$p"); then
     echo "  $p: did not compile (see $RUN_DIR/$p.ll.log)"
@@ -415,12 +417,13 @@ val_executed="$(echo "$val_line" | awk '{print $10}')"
 val_failures="$(echo "$val_line" | awk '{print $12}')"
 
 # Compute source-closure digest over every authored file feeding the
-# crossing: the prelude, each program's manifest, and each source that a
-# manifest names.
-CLOSURE_FILES="$(ls stdlib/core/*.dao stdlib/io/*.dao bootstrap/programs/*.manifest)" || exit 1
-for p in driver lexer parser graph resolver typecheck hir mir llvm driver_tests; do
+# crossing: the prelude, and for each program that the crossing compiles
+# its manifest and each source that the manifest names.
+CLOSURE_FILES="$(ls stdlib/core/*.dao stdlib/io/*.dao)" || exit 1
+for p in driver $SUITES; do
   listed="$(program_sources "$p")" || exit 1
   CLOSURE_FILES="$CLOSURE_FILES
+bootstrap/programs/$p.manifest
 $listed"
 done
 {
