@@ -266,11 +266,11 @@ fn closure_lines(listing: string): Vector<string>
 fn closure_manifest_path(name: string): string
   return "bootstrap/programs/" + name + ".manifest"
 
-// The sources that a program's manifest lists, entry first: its
+// The sources that the manifest at `manifest` lists, entry first: its
 // `source <path>` lines.
-fn closure_program_sources(name: string): Vector<string>
+fn closure_manifest_sources(manifest: string): Vector<string>
   let sources: Vector<string> = Vector<string>::new()
-  let lines: Vector<string> = closure_lines(read_file(closure_manifest_path(name)))
+  let lines: Vector<string> = closure_lines(read_file(manifest))
   let i: i64 = 0
   while i < lines.length():
     let line: string = lines.get(i)
@@ -333,32 +333,31 @@ fn closure_program_checked(name: string, sources: Vector<string>, report: bool):
   cols = cols + closure_stage_file_column(name, "typecheck", p.diags, carried_into_typecheck, sources)
   return ProbedProgram(p, pt, cols)
 
-// The lexer's and the parser's diagnostics over a program's sources.
-class ParseColumns:
-  lex: DiagTally
-  parse: DiagTally
-
 // The number of diagnostics a stage reports as samples, over all of a
 // program's sources.
 fn closure_sample_limit(): i64 -> to_i64(50)
 
-// `totals` with one source lexed and parsed.  The caller runs this in a
-// domain of its own, so the source's tokens and tree are reclaimed and
-// only the tallies leave it.
-fn closure_parse_source(name: string, path: string, totals: ParseColumns): ParseColumns
-  let src: string = read_file(path)
-  let lexed: lexer::LexResult = lexer::lex(src)
-  let lex_n: i64 = lexed.diagnostics.length()
-  closure_report_diags(name, "lex", lexed.diagnostics, closure_sample_limit() - totals.lex.count)
-  let parsed: parser::ParseOutput = parser::parse(src)
-  closure_report_diags_from(name, "parse", parsed.diags, lex_n, closure_sample_limit() - totals.parse.count)
-  return ParseColumns(closure_tally_add(totals.lex, lexed.diagnostics, to_i64(0)), closure_tally_add(totals.parse, parsed.diags, lex_n))
+// `tally` with one source's lexer diagnostics.  The caller runs this in
+// a domain of its own, so the tokens are reclaimed and only the tally
+// leaves it.
+fn closure_lex_source(name: string, path: string, tally: DiagTally): DiagTally
+  let lexed: lexer::LexResult = lexer::lex(read_file(path))
+  closure_report_diags(name, "lex", lexed.diagnostics, closure_sample_limit() - tally.count)
+  return closure_tally_add(tally, lexed.diagnostics, to_i64(0))
 
-// The program that a manifest lists, through one stage.
-fn closure_probe_stage(name: string, stage: string): string
-  if file_exists(closure_manifest_path(name)) == false:
-    return name + "\tmissing=" + closure_manifest_path(name) + "\n"
-  return closure_probe_sources(name, closure_program_sources(name), stage)
+// `tally` with one source's parser diagnostics, likewise in a domain of
+// the caller's.  The parser's list begins with the lexer's `lexed`
+// diagnostics, which are the lexer's column and not this one.
+fn closure_parse_source(name: string, path: string, lexed: i64, tally: DiagTally): DiagTally
+  let parsed: parser::ParseOutput = parser::parse(read_file(path))
+  closure_report_diags_from(name, "parse", parsed.diags, lexed, closure_sample_limit() - tally.count)
+  return closure_tally_add(tally, parsed.diags, lexed)
+
+// The program that the manifest at `manifest` lists, through one stage.
+fn closure_probe_manifest(name: string, manifest: string, stage: string): string
+  if file_exists(manifest) == false:
+    return name + "\tmissing=" + manifest + "\n"
+  return closure_probe_sources(name, closure_manifest_sources(manifest), stage)
 
 fn closure_probe_sources(name: string, sources: Vector<string>, stage: string): string
   let si: i64 = 0
@@ -370,13 +369,17 @@ fn closure_probe_sources(name: string, sources: Vector<string>, stage: string): 
   eprint("probe: " + name + " stage=" + stage)
   if stage == "parse":
     // Each source alone: the columns are sums over the program's files.
-    let totals: ParseColumns = ParseColumns(DiagTally(to_i64(0), ""), DiagTally(to_i64(0), ""))
+    let lex_total: DiagTally = DiagTally(to_i64(0), "")
+    let parse_total: DiagTally = DiagTally(to_i64(0), "")
     si = to_i64(0)
     while si < sources.length():
-      resource memory source =>
-        totals = closure_parse_source(name, sources.get(si), totals)
+      let lexed_before: i64 = lex_total.count
+      resource memory lex =>
+        lex_total = closure_lex_source(name, sources.get(si), lex_total)
+      resource memory parse =>
+        parse_total = closure_parse_source(name, sources.get(si), lex_total.count - lexed_before, parse_total)
       si = si + to_i64(1)
-    cols = cols + closure_count_column(name, "lex", totals.lex) + closure_count_column(name, "parse", totals.parse)
+    cols = cols + closure_count_column(name, "lex", lex_total) + closure_count_column(name, "parse", parse_total)
   if stage == "typecheck":
     let checked: ProbedProgram = closure_program_checked(name, sources, true)
     cols = cols + checked.cols
@@ -538,7 +541,7 @@ fn closure_probe(marker: string): void
     // Any other program is the one its manifest lists.  A program with
     // no manifest gets a `missing` record, never another program's
     // measurements.
-    line = closure_probe_stage(which, stage)
+    line = closure_probe_manifest(which, closure_manifest_path(which), stage)
   let closure_txt: string = llvm_out_dir() + "/closure.txt"
   let previous: string = ""
   if file_exists(closure_txt):
@@ -1353,22 +1356,26 @@ fn main(): i32
   let probe_written: bool = write_file(probe_entry, "module fixture::entry\n\nfn main(): i32 -> 0\n")
   probe_written = probe_written and write_file(probe_part, "module fixture::part\n\nfn wrong(): bool\n  return 1\n")
   probe_written = probe_written and write_file(probe_unparsed, "module fixture::unparsed\n\nfn broken(: i32 -> 0\n")
-  let ill_typed: Vector<string> = Vector<string>::new()
-  ill_typed = ill_typed.push(probe_entry)
-  ill_typed = ill_typed.push(probe_part)
-  let ill_formed: Vector<string> = Vector<string>::new()
-  ill_formed = ill_formed.push(probe_entry)
-  ill_formed = ill_formed.push(probe_unparsed)
-  let probe_parse_line: string = closure_probe_sources("fixture", ill_formed, "parse")
-  let probe_check_line: string = closure_probe_sources("fixture", ill_typed, "typecheck")
-  let probe_checked: ProbedProgram = closure_program_checked("fixture", ill_typed, false)
-  let probe_tally: DiagTally = closure_tally_by_paths(probe_checked.program.diags, to_i64(0), ill_typed)
-  let probe_counts_parse: bool = starts_with(probe_parse_line, "fixture\tlex=0\tparse=") and probe_parse_line != "fixture\tlex=0\tparse=0\n"
-  if probe_written and probe_counts_parse and probe_check_line == "fixture\tresolve=0\ttypecheck=1\n" and probe_tally.count == to_i64(1) and probe_tally.first != "":
-    print("PASS closure_probe_counts_every_listed_source")
-    pass_count = pass_count + 1
+  let ill_typed: string = llvm_out_dir() + "/probe_fixture_ill_typed.manifest"
+  let ill_formed: string = llvm_out_dir() + "/probe_fixture_ill_formed.manifest"
+  probe_written = probe_written and write_file(ill_typed, "source " + probe_entry + "\nsource " + probe_part + "\n")
+  probe_written = probe_written and write_file(ill_formed, "source " + probe_entry + "\nsource " + probe_unparsed + "\n")
+  if probe_written == false:
+    print("FAIL closure_probe_counts_every_listed_source: could not write the fixtures under " + llvm_out_dir())
   else:
-    print("FAIL closure_probe_counts_every_listed_source: parse '" + probe_parse_line + "' check '" + probe_check_line + "' first '" + probe_tally.first + "'")
+    let probe_parse_line: string = closure_probe_manifest("fixture", ill_formed, "parse")
+    let probe_check_line: string = closure_probe_manifest("fixture", ill_typed, "typecheck")
+    // The probe prints a stage's first diagnostic on stderr, which a test
+    // cannot read, so the tally that it prints from is read here.
+    let probe_sources: Vector<string> = closure_manifest_sources(ill_typed)
+    let probe_checked: ProbedProgram = closure_program_checked("fixture", probe_sources, false)
+    let probe_tally: DiagTally = closure_tally_by_paths(probe_checked.program.diags, to_i64(0), probe_sources)
+    let probe_counts_parse: bool = starts_with(probe_parse_line, "fixture\tlex=0\tparse=") and probe_parse_line != "fixture\tlex=0\tparse=0\n"
+    if probe_counts_parse and probe_check_line == "fixture\tresolve=0\ttypecheck=1\n" and probe_sources.length() == to_i64(2) and probe_tally.count == to_i64(1) and probe_tally.first != "":
+      print("PASS closure_probe_counts_every_listed_source")
+      pass_count = pass_count + 1
+    else:
+      print("FAIL closure_probe_counts_every_listed_source: parse '" + probe_parse_line + "' check '" + probe_check_line + "' first '" + probe_tally.first + "'")
 
   // Test 46: three modules' `main`s are as ambiguous as two; an extern
   // passing a class by value is refused, not called with the wrong

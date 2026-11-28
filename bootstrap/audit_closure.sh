@@ -83,8 +83,6 @@ INVENTORY="$(awk -v labels="$LABELS" 'BEGIN { n = split(labels, a, "\n"); for (i
 # The largest program: the backend's suite, which imports every pass.
 # shellcheck disable=SC2046
 LARGEST_SOURCES="$(program_sources llvm | sed 's/^/--source /' | tr '\n' ' ')"
-# The host writes the suite beside its entry source, the manifest's first.
-PROBE_BIN="./$(program_sources llvm | head -1 | sed 's/\.dao$//')"
 INSTANCES="$("$DAOC" llvm-ir $LARGEST_SOURCES 2>/dev/null \
   | grep -oE 'define [^@]*@"core::[^"]*"' | sed -E 's/.*@"//; s/"$//; s/\$.*//' | sort | uniq -c | sort -rn)"
 INSTANCES_TABLE="$(echo "$INSTANCES" | awk 'NF {printf "| `%s` | %s |\n", $2, $1}')"
@@ -115,7 +113,9 @@ LIMIT_KB="${AUDIT_MEMORY_KB:-6291456}"   # 6 GiB
 LIMIT_S="${AUDIT_SECONDS:-600}"
 STAGES="parse typecheck hir mir mono llvm"
 if [ "$REPORT_ONLY" -eq 0 ]; then
-"$DAOC" build $LARGEST_SOURCES > /dev/null || { echo "audit: building the llvm suite failed"; exit 1; }
+# The host prints the path of the program that it built, on its last line.
+PROBE_BIN="$("$DAOC" build $LARGEST_SOURCES | tail -1)"
+[ -x "$PROBE_BIN" ] || { echo "audit: building the llvm suite failed"; exit 1; }
 rm -f "$OUT/closure.txt" "$AUDIT_OUT/closure.merged"
 # The prelude alone, once: each file's parse and resolve counts, then
 # its typecheck count, for the document's prelude section.  A probe
