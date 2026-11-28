@@ -74,6 +74,11 @@ CORPUS="$(printf '%s\n' "$CORPUS" | LC_ALL=C sort -u)"
 # shellcheck disable=SC2086
 EVERY_SOURCE="$(sources_of $PROGRAMS driver driver_tests)" || exit 1
 EVERY_SOURCE="$(printf '%s\n' "$EVERY_SOURCE" | LC_ALL=C sort -u)"
+# The driver's own sources pass through no compiler here, so each must
+# be a file that the call-site count can read.
+for src in $EVERY_SOURCE; do
+  [ -f "$src" ] || { echo "audit: a manifest lists $src, which is no file"; exit 1; }
+done
 : > "$AUDIT_OUT/inventory.ast"
 for src in $CORPUS; do
   bash bootstrap/bounded.sh "$DAOC" ast "$src" >> "$AUDIT_OUT/inventory.ast" || { echo "audit: daoc ast failed for $src"; exit 1; }
@@ -138,6 +143,11 @@ fi
 # bootstrap run is recorded as such instead of exhausting the machine.
 LIMIT_KB="${AUDIT_MEMORY_KB:-6291456}"   # 6 GiB
 LIMIT_S="${AUDIT_SECONDS:-600}"
+# The ceiling is a count of KiB: any other value, `unlimited` among
+# them, would be recorded as a bound that never held.
+case "$LIMIT_KB" in
+  ''|0*|*[!0-9]*) echo "audit: AUDIT_MEMORY_KB must be a positive whole number of KiB, got '$LIMIT_KB'"; exit 1 ;;
+esac
 # The ceiling as the run's record states it: the KiB that were applied,
 # and the same in GiB without rounding to a whole one.
 LIMIT_TEXT="$(awk -v kb="$LIMIT_KB" 'BEGIN { printf "%g GiB (%d KiB)", kb / 1048576, kb }')"
@@ -160,21 +170,26 @@ bounded_probe() {
 # The same, with the probe's peak resident memory in KiB and its wall
 # time in seconds written to $1.  `time` runs inside the bound, so it
 # measures the probe alone and not the bound's watchdog.  GNU time
-# reports KiB under a format, and Darwin's reports bytes.  A probe that
+# reports KiB under a format, and Darwin's reports bytes.  Both run in
+# the C locale, so the decimal separator is a point.  A probe that
 # the bound ends leaves no record, so its peak reads as unavailable.
 timed_probe() {
   local record="$1"; shift
   rm -f "$record" "$record.raw"
   if [ "$(uname -s)" = "Darwin" ]; then
-    bounded_probe /usr/bin/time -l -o "$record.raw" "$@"
+    LC_ALL=C bounded_probe /usr/bin/time -l -o "$record.raw" "$@"
     local status=$?
+    # Each figure is written only when `time` reported it.
     [ -f "$record.raw" ] && awk '
       / real / { seconds = $1 }
-      /maximum resident set size/ { peak = $1 / 1024 }
-      END { if (seconds != "") printf "probe: peak_rss_kb=%d seconds=%s\n", peak, seconds }' "$record.raw" > "$record"
+      /maximum resident set size/ { peak = int($1 / 1024) }
+      END {
+        if (peak != "") printf "probe: peak_rss_kb=%d\n", peak
+        if (seconds != "") printf "probe: seconds=%s\n", seconds
+      }' "$record.raw" > "$record"
     return "$status"
   fi
-  bounded_probe /usr/bin/time -f 'probe: peak_rss_kb=%M seconds=%e' -o "$record" "$@"
+  LC_ALL=C bounded_probe /usr/bin/time -f 'probe: peak_rss_kb=%M seconds=%e' -o "$record" "$@"
 }
 STAGES="parse typecheck hir mir mono llvm"
 if [ "$REPORT_ONLY" -eq 0 ]; then
@@ -309,6 +324,7 @@ resource_block_sites() {
 # opens, so a source that cannot be read stops the audit.
 call_sites() {
   # Prelude functions come first on the command line, then the corpus.
+  # A corpus path begins with `./`, so awk reads none as an assignment.
   # One pass per source line: string contents and comments are dropped,
   # and each identifier that a `(` follows is one call site, unless a
   # name or a `.` precedes it.
@@ -350,7 +366,7 @@ call_sites() {
         if (compiler[name] + harness[name] > 0)
           printf "%d\t%d\t%s\t%d\t%d\n", compiler[name] + harness[name], declared[name], name, compiler[name], harness[name]
     }
-  ' $(ls stdlib/core/*.dao stdlib/io/*.dao | LC_ALL=C sort) $EVERY_SOURCE
+  ' $(ls stdlib/core/*.dao stdlib/io/*.dao | LC_ALL=C sort) $(printf '%s\n' "$EVERY_SOURCE" | sed 's|^|./|')
 }
 CALL_SITES="$(call_sites)" || { echo "audit: counting the corpus's call sites failed"; exit 1; }
 

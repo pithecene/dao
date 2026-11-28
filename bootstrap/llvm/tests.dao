@@ -260,13 +260,6 @@ fn closure_lines(listing: string): Vector<string>
 fn closure_manifest_path(name: string): string
   return "bootstrap/programs/" + name + ".manifest"
 
-// Whether `path` reaches a compiler as one argument.  The shell readers
-// of a manifest split a program's sources into arguments, so a path
-// holds no blank and no glob character (bootstrap/program_sources.sh).
-fn closure_path_is_one_argument(path: string): bool
-  let absent = to_i64(-1)
-  return index_of(path, " ") == absent and index_of(path, "\t") == absent and index_of(path, "*") == absent and index_of(path, "?") == absent and index_of(path, "[") == absent
-
 // The sources that the manifest at `manifest` lists, entry first: its
 // `source <path>` lines.  A manifest that holds any other line lists
 // nothing, so a misspelt directive cannot shrink the program measured.
@@ -279,10 +272,7 @@ fn closure_manifest_sources(manifest: string): Vector<string>
     let line = listed.get(i)
     if starts_with(line, directive) == false or length(line) == length(directive):
       return Vector<string>::new()
-    let path = substring(line, length(directive), length(line) - length(directive))
-    if closure_path_is_one_argument(path) == false:
-      return Vector<string>::new()
-    sources = sources.push(path)
+    sources = sources.push(substring(line, length(directive), length(line) - length(directive)))
     i = i + to_i64(1)
   return sources
 
@@ -404,11 +394,12 @@ fn closure_probe_sources(name: string, sources: Vector<string>, stage: string): 
     // HIR it lowers itself, and its list begins with that HIR's
     // diagnostics.  The baseline is therefore the list after a HIR
     // lowering of the same program, so the column counts MIR's own.
+    // Only the count leaves that lowering's domain, so MIR's peak holds
+    // none of it.
     let checked: ProbedProgram = closure_program_checked(name, sources, false)
-    let lowered = checked.program
+    let carried_into_mir: i64 = 0
     resource memory hir =>
-      lowered = hir::program_run_hir(checked.program)
-    let carried_into_mir = lowered.diags.length()
+      carried_into_mir = hir::program_run_hir(checked.program).diags.length()
     let pm: mir::ProgramMir = mir::ProgramMir(checked.program, mir::mir_result_empty())
     resource memory mir =>
       pm = mir::program_run_mir(checked.program)
@@ -1383,7 +1374,6 @@ fn main(): i32
   let ill_lowered = probe_dir + "ill_lowered.manifest"
   let probe_assign = probe_dir + "assign.dao"
   let ill_assigned = probe_dir + "ill_assigned.manifest"
-  let spaced = probe_dir + "spaced.manifest"
   let misspelt = probe_dir + "misspelt.manifest"
   let empty = probe_dir + "empty.manifest"
   let probe_written = write_file(probe_entry, "module fixture::entry\n\nfn main(): i32 -> 0\n")
@@ -1394,7 +1384,6 @@ fn main(): i32
   // MIR rejects a store to a field of a call's result, and HIR does not.
   probe_written = probe_written and write_file(probe_assign, "module fixture::assign\n\nclass P:\n  x: i32\n\nfn mk(): P -> P(1)\n\nfn store(): i32\n  mk().x = 2\n  return 0\n")
   probe_written = probe_written and write_file(ill_assigned, "source " + probe_entry + "\nsource " + probe_assign + "\n")
-  probe_written = probe_written and write_file(spaced, "source " + probe_entry + "\nsource " + probe_dir + "two words.dao\n")
   probe_written = probe_written and write_file(ill_typed, "source " + probe_entry + "\nsource " + probe_part + "\n")
   probe_written = probe_written and write_file(ill_formed, "source " + probe_entry + "\r\nsource " + probe_unparsed + "\r\n")
   probe_written = probe_written and write_file(ill_lowered, "source " + probe_entry + "\nsource " + probe_method + "\n")
@@ -1431,12 +1420,13 @@ fn main(): i32
       print("FAIL closure_probe_mir_column_excludes_hir: hir '" + probe_hir_line + "' mir '" + probe_mir_line + "', and for the store hir '" + assign_hir_line + "' mir '" + assign_mir_line + "'")
     let probe_misspelt_line = closure_probe_manifest("fixture", misspelt, "parse")
     let probe_empty_line = closure_probe_manifest("fixture", empty, "parse")
-    let probe_spaced_line = closure_probe_manifest("fixture", spaced, "parse")
-    if starts_with(probe_misspelt_line, "fixture\tmissing=") and starts_with(probe_empty_line, "fixture\tmissing=") and starts_with(probe_spaced_line, "fixture\tmissing="):
+    // Each record names the manifest, not a source: the probe refused
+    // the manifest before it looked for any file.
+    if starts_with(probe_misspelt_line, "fixture\tmissing=" + misspelt) and starts_with(probe_empty_line, "fixture\tmissing=" + empty):
       print("PASS closure_probe_refuses_malformed_manifest")
       pass_count = pass_count + 1
     else:
-      print("FAIL closure_probe_refuses_malformed_manifest: misspelt '" + probe_misspelt_line + "' empty '" + probe_empty_line + "' spaced '" + probe_spaced_line + "'")
+      print("FAIL closure_probe_refuses_malformed_manifest: misspelt '" + probe_misspelt_line + "' empty '" + probe_empty_line + "'")
 
   // Test 46: three modules' `main`s are as ambiguous as two; an extern
   // passing a class by value is refused, not called with the wrong
