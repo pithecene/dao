@@ -152,8 +152,8 @@ if [ "$REPORT_ONLY" -eq 0 ]; then
   case "$LIMIT_KB" in
     ''|*[!0-9]*) echo "audit: AUDIT_MEMORY_KB must be a positive whole number of KiB, got '$LIMIT_KB'"; exit 1 ;;
   esac
-  LIMIT_KB="${LIMIT_KB#"${LIMIT_KB%%[!0]*}"}"
-  [ -n "$LIMIT_KB" ] || { echo "audit: AUDIT_MEMORY_KB must be a positive whole number of KiB, got zero"; exit 1; }
+  LIMIT_KB="$((10#$LIMIT_KB))"
+  [ "$LIMIT_KB" -gt 0 ] || { echo "audit: AUDIT_MEMORY_KB must be a positive whole number of KiB, got zero"; exit 1; }
   # The ceiling as the run's record states it: the KiB that were applied,
   # and the same in GiB without rounding to a whole one.
   LIMIT_TEXT="$(awk -v kb="$LIMIT_KB" 'BEGIN { printf "%g GiB (%d KiB)", kb / 1048576, kb }')"

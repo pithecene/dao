@@ -431,9 +431,10 @@ probe. The probe remains as a historical artifact.
 
 - Tier B expansion (generics, concepts, extend, mode/resource)
 - Diagnostic formatting integration
-- Give the shell scripts under `bootstrap/` a test runner.  No suite
-  runs `program_sources.sh` or `bounded.sh` with input that each must
-  refuse, so a maintainer checks a change to either by hand.
+- Test `bounded.sh` and the bounds of `audit_closure.sh` under CTest, as
+  `program_sources_test.sh` tests the manifest reader.  No suite runs
+  either with a bound that it must refuse, and the audit writes its
+  report into the repository, so a maintainer checks both by hand.
 - Give the closure probe the count of diagnostics that MIR's own HIR
   lowering reports.  `program_run_mir` lowers HIR itself and exposes no
   such count, so the probe's `mir` stage lowers HIR once more to find

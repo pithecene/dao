@@ -23,6 +23,10 @@ add_subdirectory(compiler/driver)
 add_subdirectory(runtime)
 add_subdirectory(tools/playground)
 
+# The bootstrap programs' manifest reader (bootstrap/program_sources_test.sh).
+add_test(NAME bootstrap_program_sources_test
+  COMMAND bash ${CMAKE_SOURCE_DIR}/bootstrap/program_sources_test.sh ${CMAKE_SOURCE_DIR})
+
 install(TARGETS daoc
   RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
 )

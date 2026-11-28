@@ -163,6 +163,9 @@ Self-hosting compiler subsystems written in Dao.
 - `program_sources.sh` — prints one program's sources from its manifest,
   and refuses a manifest that is missing, empty, or holds any other
   line; the shell consumers of `programs/` read through it
+- `program_sources_test.sh` — runs that reader over manifests that it must
+  accept and ones that it must refuse; CTest runs it as
+  `bootstrap_program_sources_test`
 - `audit_closure.sh` — measures the constructs and prelude functions the
   bootstrap corpus needs and where the bootstrap pipeline stops on its own
   programs, writing `docs/bootstrap_closure.md`
