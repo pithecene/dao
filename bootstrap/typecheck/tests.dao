@@ -187,7 +187,7 @@ fn main(): i32
   print("")
 
   let pass_count: i32 = 0
-  let total: i32 = 372
+  let total: i32 = 375
 
   // Test 1: correct_arithmetic
   let src1: string = "fn main(): i32\n  return 1 + 2\n"
@@ -796,7 +796,20 @@ fn main(): i32
     pass_count = pass_count + 1
   if tc_expect_program_error_containing("qualified_missing_member_of_imported_type", qsm_lib, "module app::main\nimport app::geo\nfn f(): i32\n  let p: geo::Point = geo::Point::nowhere()\n  return 0\n", "type 'Point' of module 'geo' has no static member 'nowhere'"):
     pass_count = pass_count + 1
-  if tc_expect_program_error_containing("qualified_instance_method_of_imported_type", qsm_lib, "module app::main\nimport app::geo\nfn f(p: geo::Point): i32\n  return geo::Point::sum(p)\n", "'sum' is an instance method"):
+  if tc_expect_program_error_containing("qualified_instance_method_of_imported_type", qsm_lib, "module app::main\nimport app::geo\nfn f(p: geo::Point): i32\n  return geo::Point::sum(p)\n", "'geo::Point::sum' is an instance method"):
+    pass_count = pass_count + 1
+  if tc_expect_program_error_containing("qualified_instance_method_value_of_imported_type", qsm_lib, "module app::main\nimport app::geo\nfn f(p: geo::Point): i32\n  let get = geo::Point::sum\n  return 0\n", "'geo::Point::sum' is an instance method"):
+    pass_count = pass_count + 1
+  // An alias of the class names the class, but the path `geo::Near::m`
+  // names a method declared as `Near.m`, which the class is not.
+  let qsm_alias_lib = Vector<graph::SourceInput>::new().push(graph::SourceInput("geo.dao", "module app::geo\nclass Point:\n  x: i32\n  y: i32\n  fn origin(): Point -> Point(3, 4)\ntype Near = Point\n", false))
+  if tc_expect_program_error_containing("qualified_method_of_imported_alias", qsm_alias_lib, "module app::main\nimport app::geo\nfn f(): i32\n  let p: geo::Point = geo::Near::origin()\n  return 0\n", "type 'Near' of module 'geo' has no static member 'origin'"):
+    pass_count = pass_count + 1
+  // A static method generic over its own parameter, and a static method
+  // of a generic class, decide their parameters from the arguments as
+  // they do in the type's own module.
+  let qsm_generic_lib = Vector<graph::SourceInput>::new().push(graph::SourceInput("kit.dao", "module app::kit\nclass Factory:\n  n: i32\n  fn identity<T>(x: T): T -> x\nclass Box<T>:\n  value: T\n  fn make(value: T): Box<T> -> Box(value)\n", false))
+  if tc_expect_program_errors("qualified_generic_static_methods_of_imported_types", qsm_generic_lib, "module app::main\nimport app::kit\nfn f(): i32\n  let n: i32 = kit::Factory::identity(1)\n  let b = kit::Box::make(n)\n  return b.value\n", "main.dao", 0):
     pass_count = pass_count + 1
 
   // -----------------------------------------------------------------
