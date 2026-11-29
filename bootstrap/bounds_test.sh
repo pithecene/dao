@@ -14,7 +14,9 @@ set -u
 # CDPATH set, `cd` would print the directory as well.
 ROOT="$(CDPATH= cd "$1" && pwd)" || { echo "FAIL: no repository root at '$1'"; exit 1; }
 BOUNDED="$ROOT/bootstrap/bounded.sh"
-WORK="$(mktemp -d)" || { echo "FAIL: no scratch directory"; exit 1; }
+# The scratch directory is absolute too: a relative TMPDIR gives a
+# relative one, which the cases that change directory would lose.
+WORK="$(mktemp -d)" && WORK="$(CDPATH= cd "$WORK" && pwd)" || { echo "FAIL: no scratch directory"; exit 1; }
 trap 'rm -rf "$WORK"' EXIT
 failures=0
 
@@ -113,21 +115,6 @@ mkdir -p "$TREE/build/bootstrap_audit" "$TREE/docs" \
   && echo "an earlier run's host" > "$TREE/build/bootstrap_audit/host.txt" \
   && echo "an earlier run's report" > "$TREE/docs/bootstrap_closure.md" \
   || { echo "FAIL: could not write an earlier run's records"; exit 1; }
-# Two `mktemp` programs for the cases where bounded.sh cannot set a bound:
-# one that fails, and one that works once and fails from then on, which
-# lets the host compiler's bound pass and stops the probes' bound.  The
-# second reads its marker and the host's own mktemp from its environment.
-real_mktemp="$(command -v mktemp)" || { echo "FAIL: no mktemp on this host"; exit 1; }
-mkdir "$WORK/no_mktemp" "$WORK/one_mktemp" || { echo "FAIL: no directories for the failing mktemp programs"; exit 1; }
-printf '#!/bin/sh\nexit 1\n' > "$WORK/no_mktemp/mktemp"
-cat > "$WORK/one_mktemp/mktemp" <<'EOF'
-#!/bin/sh
-[ -e "$MKTEMP_USED" ] && exit 1
-: > "$MKTEMP_USED"
-exec "$MKTEMP_OF_HOST" "$@"
-EOF
-chmod +x "$WORK/no_mktemp/mktemp" "$WORK/one_mktemp/mktemp" || { echo "FAIL: could not write the failing mktemp programs"; exit 1; }
-
 # The ceiling that the cases about other bounds run under.  A host other
 # than Darwin whose own limit is under the audit's default cannot set the
 # default, so those cases take the host's limit.
@@ -146,15 +133,41 @@ tree_at_start="$(tree_state)"
 
 # audit_output <variable=value ...>: the audit's output and status in the
 # scratch tree under those bounds alone, whatever the environment holds.
+# AUDIT_MODE holds --report-only for a report of an earlier run.
+# AUDIT_MKTEMP replaces the `mktemp` of the audit's shells, for the cases
+# where bounded.sh cannot set a bound: `fails`, or `works_once`, which
+# lets the host compiler's bound pass and stops the probes' bound.  The
+# replacement is an exported function, so no case runs a program out of
+# the scratch directory.
+AUDIT_MODE=""
+AUDIT_MKTEMP=""
+MKTEMP_USED="$WORK/mktemp_used"
 audit_output() {
-  ( cd "$TREE" && env -u AUDIT_MEMORY_KB -u AUDIT_SECONDS -u BOOTSTRAP_SECONDS "$@" bash bootstrap/audit_closure.sh $AUDIT_MODE build 2>&1 )
+  (
+    cd "$TREE" || exit 1
+    case "$AUDIT_MKTEMP" in
+      fails)
+        mktemp() { return 1; }
+        export -f mktemp
+        ;;
+      works_once)
+        mktemp() {
+          [ -e "$MKTEMP_USED" ] && return 1
+          : > "$MKTEMP_USED"
+          command mktemp "$@"
+        }
+        export MKTEMP_USED
+        export -f mktemp
+        ;;
+    esac
+    # shellcheck disable=SC2086
+    env -u AUDIT_MEMORY_KB -u AUDIT_SECONDS -u BOOTSTRAP_SECONDS "$@" bash bootstrap/audit_closure.sh $AUDIT_MODE build 2>&1
+  )
 }
 
 # audit_refuses <case> <reason> <variable=value ...>: the audit ends with
 # status 1 and a line that holds <reason>, a pattern, and changes nothing
-# in its tree.  AUDIT_MODE holds --report-only for a report of an earlier
-# run.
-AUDIT_MODE=""
+# in its tree.
 audit_refuses() {
   local name="$1" reason="$2" got got_status
   shift 2
@@ -185,10 +198,12 @@ AUDIT_MODE=""
 # A bound that bounded.sh accepts and cannot set is reported with its
 # cause, not as a refused value.
 no_state="bounded: no temporary directory for the bound's state"
-audit_refuses no_host_bound_set "BOOTSTRAP_SECONDS sets no bound on a host compiler run: $no_state" "PATH=$WORK/no_mktemp:$PATH"
-audit_refuses no_probe_bound_set "no probe can start under AUDIT_SECONDS='600'*: $no_state" "$ceiling" AUDIT_SECONDS=600 \
-  "PATH=$WORK/one_mktemp:$PATH" "MKTEMP_USED=$WORK/one_mktemp/used" "MKTEMP_OF_HOST=$real_mktemp"
-[ -e "$WORK/one_mktemp/used" ] || fail "no_probe_bound_set: the host compiler's bound did not take its turn first"
+AUDIT_MKTEMP=fails
+audit_refuses no_host_bound_set "BOOTSTRAP_SECONDS sets no bound on a host compiler run: $no_state"
+AUDIT_MKTEMP=works_once
+audit_refuses no_probe_bound_set "no probe can start under AUDIT_SECONDS='600'*: $no_state" "$ceiling" AUDIT_SECONDS=600
+[ -e "$MKTEMP_USED" ] || fail "no_probe_bound_set: the host compiler's bound did not take its turn first"
+AUDIT_MKTEMP=""
 # A ceiling that the host sets and under which nothing starts stops the
 # audit as well.  Darwin sets no ceiling, so it has no such case.
 if ( ulimit -v 1 ) > /dev/null 2>&1; then
