@@ -1359,7 +1359,8 @@ fn main(): i32
   probe_written = probe_written and write_file(ill_formed, "source " + probe_entry + "\r\nsource " + probe_unparsed + "\r\n")
   probe_written = probe_written and write_file(ill_lowered, "source " + probe_entry + "\nsource " + probe_method + "\n")
   // The lexer rejects a string that its line does not close.
-  probe_written = probe_written and write_file(probe_unlexed, "module fixture::unlexed\n\nfn open(): string -> \"open\n")
+  let unlexed_text = "module fixture::unlexed\n\nfn open(): string -> \"open\n"
+  probe_written = probe_written and write_file(probe_unlexed, unlexed_text)
   probe_written = probe_written and write_file(only_unlexed, "source " + probe_unlexed + "\n")
   probe_written = probe_written and write_file(only_unparsed, "source " + probe_unparsed + "\n")
   probe_written = probe_written and write_file(unlexed_then_unparsed, "source " + probe_unlexed + "\nsource " + probe_unparsed + "\n")
@@ -1401,15 +1402,17 @@ fn main(): i32
     let unlexed_line = closure_probe_manifest("fixture", only_unlexed, "parse")
     let unparsed_line = closure_probe_manifest("fixture", only_unparsed, "parse")
     let both_line = closure_probe_manifest("fixture", unlexed_then_unparsed, "parse")
-    // The lexer reports the open string once.  What the parser makes
-    // of either file is its own business, so its counts are read.
+    // The lexer reports the open string once, and the parser's list for
+    // that file begins with the lexer's.  The parse column is therefore
+    // the parser's whole count less that one, and not the whole count.
     let unlexed_parse = closure_column_count(unlexed_line, "fixture\tlex=1\tparse=")
     let unparsed_parse = closure_column_count(unparsed_line, "fixture\tlex=0\tparse=")
-    if unlexed_parse >= to_i64(0) and unparsed_parse > to_i64(0) and both_line == "fixture\tlex=1\tparse=" + i64_to_string(unlexed_parse + unparsed_parse) + "\n":
+    let unlexed_own = parser::parse(unlexed_text).diags.length() - to_i64(1)
+    if unlexed_parse == unlexed_own and unparsed_parse > to_i64(0) and both_line == "fixture\tlex=1\tparse=" + i64_to_string(unlexed_parse + unparsed_parse) + "\n":
       print("PASS closure_probe_parse_column_excludes_lex")
       pass_count = pass_count + 1
     else:
-      print("FAIL closure_probe_parse_column_excludes_lex: unlexed '" + unlexed_line + "' unparsed '" + unparsed_line + "' both '" + both_line + "'")
+      print("FAIL closure_probe_parse_column_excludes_lex: unlexed '" + unlexed_line + "' with " + i64_to_string(unlexed_own) + " of the parser's own, unparsed '" + unparsed_line + "' both '" + both_line + "'")
     let probe_misspelt_line = closure_probe_manifest("fixture", misspelt, "parse")
     let probe_empty_line = closure_probe_manifest("fixture", empty, "parse")
     // Each record names the manifest, not a source: the probe refused
