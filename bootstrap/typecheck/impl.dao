@@ -2654,14 +2654,17 @@ fn check_qualname_expr_mode(ts: TS, node_idx: i64, seg_lp: i64, seg_count: i64, 
               // mod::Type::method names a static method of the exported
               // type (CONTRACT_MODULE_SYSTEM.md §6), typed as the method
               // so a call checks against its signature, as `Type::method`
-              // is.  The method must be the class's own under the name
-              // the path writes, `Type.method`, as the host's resolver
-              // finds it: an exported alias of the class lends it none.
+              // is.  The method must be one that the named module
+              // declares under the name the path writes, `Type.method`,
+              // as the host's resolver finds it among that module's
+              // declarations: an exported alias of a class lends it none,
+              // whatever the alias is called.
               let member_tidx: i64 = segs.get(2)
               let member_name: string = ts_tok_name(ts, member_tidx)
               let msym: i64 = find_inherent_method_sym(ts.reg.methods, member_name, exp_ti)
               if msym >= 0:
-                if ts.tc.symbols.get(msym).name != second_name + "." + member_name:
+                let method_sym: resolver::Symbol = ts.tc.symbols.get(msym)
+                if method_sym.name != second_name + "." + member_name or method_sym.owner_module_id != target_mid:
                   msym = to_i64(-1)
               if msym < 0:
                 return ts_add_diag(ts, ts_tok_span(ts, member_tidx), "type '" + second_name + "' of module '" + ts_tok_name(ts, first_tidx) + "' has no static member '" + member_name + "'")
