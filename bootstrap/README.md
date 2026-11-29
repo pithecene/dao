@@ -434,9 +434,6 @@ probe. The probe remains as a historical artifact.
 - Decide what `bounded.sh` owes a caller that exports `SHELLOPTS`.  The
   script turns `errexit` off for itself, which takes the option out of
   the exported value before the command starts.
-- Prove the host's `sleep` before `audit_closure.sh` replaces a record.
-  The audit judges its bounds on a command that does nothing, and that
-  command can end before the bound's timer first sleeps.
 - Give the closure probe the count of diagnostics that MIR's own HIR
   lowering reports.  `program_run_mir` lowers HIR itself and exposes no
   such count, so the probe's `mir` stage lowers HIR once more to find

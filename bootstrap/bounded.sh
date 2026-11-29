@@ -7,8 +7,9 @@
 # audit_closure.sh's probes.  A command that outlasts it is ended with its
 # whole process group, and the script exits 124, the status of `timeout`.
 # A bound that is no whole number of seconds from 1 to 86400 is refused
-# before the command starts, with status 2.  The script needs no `timeout`
-# program, which macOS does not ship.
+# before the command starts, with status 2, and so is a host whose `sleep`
+# cannot run, since the bound's timer is that program.  The script needs
+# no `timeout` program, which macOS does not ship.
 #
 #   bash bootstrap/bounded.sh <command> [argument ...]
 
@@ -34,6 +35,13 @@ case "$LIMIT_S" in
 esac
 if [ "$LIMIT_S_VALID" -ne 1 ]; then
   echo "bounded: BOOTSTRAP_SECONDS must be a whole number of seconds from 1 to 86400, got '$LIMIT_S'" >&2
+  exit 2
+fi
+
+# The timer is `sleep`.  One that cannot run bounds nothing, so the script
+# proves it here, where no command has started.
+if ! sleep 0; then
+  echo "bounded: the timer cannot run, so the command was not started: $*" >&2
   exit 2
 fi
 

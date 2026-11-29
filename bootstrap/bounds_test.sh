@@ -63,6 +63,18 @@ refuses blank ' '
 refuses over_a_day 86401
 refuses six_digits 100000
 
+# A host whose `sleep` cannot run has no timer, so bounded.sh starts no
+# command there.  The failing `sleep` is an exported function, which the
+# script's shell takes in place of the program.
+rm -f "$WORK/started"
+(
+  sleep() { return 1; }
+  export -f sleep
+  BOOTSTRAP_SECONDS=60 bash "$BOUNDED" touch "$WORK/started" > /dev/null 2>&1
+)
+[ "$?" -eq 2 ] || fail "no_timer: expected status 2"
+[ ! -e "$WORK/started" ] || fail "no_timer: the command started without a timer"
+
 # A command that outlasts the bound ends with status 124, and the program
 # that it started ends with it.  That program adds a line to a file five
 # times a second, so the file stops growing once it has ended.  A process
@@ -140,9 +152,11 @@ tree_at_start="$(tree_state)"
 # where bounded.sh cannot set a bound: `fails`, or `works_once`, which
 # lets the host compiler's bound pass and stops the probes' bound.  The
 # replacement is an exported function, so no case runs a program out of
-# the scratch directory.
+# the scratch directory.  AUDIT_SLEEP=fails replaces `sleep` likewise, for
+# the case of a host with no timer.
 AUDIT_MODE=""
 AUDIT_MKTEMP=""
+AUDIT_SLEEP=""
 MKTEMP_USED="$WORK/mktemp_used"
 audit_output() {
   (
@@ -162,6 +176,10 @@ audit_output() {
         export -f mktemp
         ;;
     esac
+    if [ "$AUDIT_SLEEP" = "fails" ]; then
+      sleep() { return 1; }
+      export -f sleep
+    fi
     # shellcheck disable=SC2086
     env -u AUDIT_MEMORY_KB -u AUDIT_SECONDS -u BOOTSTRAP_SECONDS "$@" bash bootstrap/audit_closure.sh $AUDIT_MODE build 2>&1
   )
@@ -206,6 +224,10 @@ AUDIT_MKTEMP=works_once
 audit_refuses no_probe_bound_set "no probe can start under AUDIT_SECONDS='600'*: $no_state" "$ceiling" AUDIT_SECONDS=600
 [ -e "$MKTEMP_USED" ] || fail "no_probe_bound_set: the host compiler's bound did not take its turn first"
 AUDIT_MKTEMP=""
+# On a host with no timer the audit stops before its first write as well.
+AUDIT_SLEEP=fails
+audit_refuses no_timer "BOOTSTRAP_SECONDS sets no bound on a host compiler run: bounded: the timer cannot run" "$ceiling"
+AUDIT_SLEEP=""
 # A ceiling that the host sets and under which nothing starts stops the
 # audit as well.  Darwin sets no ceiling, so it has no such case.
 if ( ulimit -v 1 ) > /dev/null 2>&1; then
