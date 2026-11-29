@@ -205,9 +205,9 @@ if [ "$REPORT_ONLY" -eq 0 ]; then
 # Its status is read before that line: a build that the bound ended, or
 # that failed after it named a program, must not hand the audit a program
 # from an earlier build.
-PROBE_BUILD="$(bash bootstrap/bounded.sh "$DAOC" build $LARGEST_SOURCES)" \
-  || { echo "audit: building the llvm suite failed with status $?"; exit 1; }
-PROBE_BIN="$(printf '%s\n' "$PROBE_BUILD" | tail -1)"
+bash bootstrap/bounded.sh "$DAOC" build $LARGEST_SOURCES > "$AUDIT_OUT/probe-build.out" \
+  || { echo "audit: building the llvm suite failed with status $? (see $AUDIT_OUT/probe-build.out)"; exit 1; }
+PROBE_BIN="$(tail -1 "$AUDIT_OUT/probe-build.out")"
 [ -x "$PROBE_BIN" ] || { echo "audit: the llvm suite's build named no program that can run, but '$PROBE_BIN'"; exit 1; }
 # A run replaces the last one's records as a whole: the matrix and the
 # host record go first, so an interrupted run leaves nothing to report.
