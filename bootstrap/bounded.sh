@@ -12,11 +12,10 @@
 #
 #   bash bootstrap/bounded.sh <command> [argument ...]
 
-# The shell options that the caller exported, which the command receives
-# as they were.  The script's own options must not reach it instead: with
-# job control, a command that is a shell gives each program that it starts
-# a group of its own, outside the bound.
-exported_options="$(env | sed -n 's/^SHELLOPTS=//p')"
+# An exported SHELLOPTS would carry this script's options to the command.
+# With job control among them, a command that is a shell gives each
+# program that it starts a group of its own, outside the bound.  The
+# command therefore starts with its shell's own options.
 export -n SHELLOPTS
 
 # The script reads each status itself, so a shell option that the
@@ -90,11 +89,7 @@ STATE="$(mktemp -d)" || {
 }
 
 set -m
-if [ -n "$exported_options" ]; then
-  env "SHELLOPTS=$exported_options" "$@" &
-else
-  "$@" &
-fi
+"$@" &
 command_pid=$!
 
 # The watchdog sleeps one second LIMIT_S times, so it never ends the

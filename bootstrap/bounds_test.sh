@@ -80,17 +80,17 @@ outlasts() {
     beats_at_end="$(wc -l < "$WORK/beats")"
     sleep 1
     [ "$(wc -l < "$WORK/beats")" -eq "$beats_at_end" ] || fail "$name: the program that the command started is still running"
+    [ "$beats_at_end" -lt 150 ] || fail "$name: the program that the command started ran to its own end"
   else
     fail "$name: the program that the command started never ran"
   fi
 }
 
 outlasts outlasts
-# Exported shell options reach the command as the caller set them, and
-# the job control of bounded.sh does not reach it with them.
+# With SHELLOPTS exported, the job control of bounded.sh does not reach
+# the command, whether or not the caller's own options held it.
 outlasts outlasts_with_exported_options SHELLOPTS=errexit
-env SHELLOPTS=errexit BOOTSTRAP_SECONDS=60 bash "$BOUNDED" bash -c 'false; exit 0' > /dev/null 2>&1
-[ "$?" -eq 1 ] || fail "exported_options: the command did not receive the caller's errexit"
+outlasts outlasts_with_exported_job_control SHELLOPTS=monitor
 
 # The audit runs in a tree of its own that holds its scripts and the
 # manifests alone, so no case can write into the repository.  The tree
@@ -152,16 +152,20 @@ audit_refuses no_bound_set "no temporary directory for the bound's state" AUDIT_
 
 # audit_accepts <case> <variable=value ...>: the audit goes past its
 # bounds to its inventory, where the tree's missing sources stop it.  A
-# host whose own limit is under the ceiling cannot set it, and the audit
-# says so in place of the inventory's line.
+# host other than Darwin whose own limit is under the ceiling cannot set
+# it, and there the audit says so in place of the inventory's line.
+ceiling_kb=6291456
+reached="a manifest lists "
+if [ "$(uname -s)" != "Darwin" ] && ! ( ulimit -v "$ceiling_kb" ) > /dev/null 2>&1; then
+  reached="ulimit -v $ceiling_kb failed on "
+fi
 audit_accepts() {
   local name="$1" got
   shift
   got="$(audit_output "$@")"
   case "$got" in
-    *"audit: a manifest lists "*", which is no file") ;;
-    "audit: ulimit -v "*" failed on "*) ;;
-    *) fail "$name: expected the audit to reach its inventory, got '$got'" ;;
+    *"audit: $reached"*) ;;
+    *) fail "$name: expected the audit to go past its bounds to '$reached', got '$got'" ;;
   esac
   rm -rf "$TREE/bootstrap/llvm"
 }
