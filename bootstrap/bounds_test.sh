@@ -5,9 +5,10 @@
 # audit_closure.sh refuses such a bound before it writes anything.
 #   bounds_test.sh <repo root>
 
-# The test reads each status itself, so a shell option that the
-# environment carries cannot end it at a status that it expects.
-set +e
+# The test reads each status and each output itself, so a shell option
+# that the environment carries can neither end it at a status that it
+# expects nor add a trace to an output.
+set +ex
 set -u
 # The scripts run from other directories, so the root is absolute.  With
 # CDPATH set, `cd` would print the directory as well.
@@ -88,9 +89,14 @@ outlasts() {
 
 outlasts outlasts
 # With SHELLOPTS exported, the job control of bounded.sh does not reach
-# the command, whether or not the caller's own options held it.
-outlasts outlasts_with_exported_options SHELLOPTS=errexit
+# the command, whether or not the caller's own options held it, and
+# another option of the caller does.
+outlasts outlasts_with_exported_options SHELLOPTS=noclobber
 outlasts outlasts_with_exported_job_control SHELLOPTS=monitor
+env SHELLOPTS=noclobber BOOTSTRAP_SECONDS=60 bash "$BOUNDED" bash -c 'shopt -oq noclobber' > /dev/null 2>&1 \
+  || fail "exported_options: the command did not receive the caller's noclobber"
+env SHELLOPTS=noclobber BOOTSTRAP_SECONDS=60 bash "$BOUNDED" bash -c '! shopt -oq monitor' > /dev/null 2>&1 \
+  || fail "exported_options: the command received job control"
 
 # The audit runs in a tree of its own that holds its scripts and the
 # manifests alone, so no case can write into the repository.  The tree
@@ -151,29 +157,30 @@ audit_refuses seconds_over_a_day "$seconds_refused" AUDIT_SECONDS=86401
 audit_refuses no_bound_set "no temporary directory for the bound's state" AUDIT_SECONDS=600 "PATH=$WORK/no_mktemp:$PATH"
 
 # audit_accepts <case> <variable=value ...>: the audit goes past its
-# bounds to its inventory, where the tree's missing sources stop it.  A
-# host other than Darwin whose own limit is under the ceiling cannot set
-# it, and there the audit says so in place of the inventory's line.
-ceiling_kb=6291456
-reached="a manifest lists "
-if [ "$(uname -s)" != "Darwin" ] && ! ( ulimit -v "$ceiling_kb" ) > /dev/null 2>&1; then
-  reached="ulimit -v $ceiling_kb failed on "
-fi
+# bounds to its inventory, where the tree's missing sources stop it.
 audit_accepts() {
   local name="$1" got
   shift
   got="$(audit_output "$@")"
   case "$got" in
-    *"audit: $reached"*) ;;
-    *) fail "$name: expected the audit to go past its bounds to '$reached', got '$got'" ;;
+    *"audit: a manifest lists "*", which is no file") ;;
+    *) fail "$name: expected the audit to reach its inventory, got '$got'" ;;
   esac
   rm -rf "$TREE/bootstrap/llvm"
 }
 
-audit_accepts default_bounds AUDIT_SECONDS=600
-audit_accepts least_seconds AUDIT_SECONDS=1
-audit_accepts most_seconds AUDIT_SECONDS=86400
-audit_accepts memory_leading_zeroes AUDIT_MEMORY_KB=06291456
+# A host other than Darwin whose own limit is under the default ceiling
+# cannot set it.  There the audit refuses to run, and no valid bound
+# takes it to its inventory.
+ceiling_kb=6291456
+if [ "$(uname -s)" != "Darwin" ] && ! ( ulimit -v "$ceiling_kb" ) > /dev/null 2>&1; then
+  audit_refuses ceiling_not_settable "ulimit -v $ceiling_kb failed on " AUDIT_SECONDS=600
+else
+  audit_accepts default_bounds AUDIT_SECONDS=600
+  audit_accepts least_seconds AUDIT_SECONDS=1
+  audit_accepts most_seconds AUDIT_SECONDS=86400
+  audit_accepts memory_leading_zeroes "AUDIT_MEMORY_KB=0$ceiling_kb"
+fi
 
 if [ "$failures" -ne 0 ]; then
   echo "$failures failure(s)"

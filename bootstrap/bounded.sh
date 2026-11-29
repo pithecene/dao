@@ -12,12 +12,6 @@
 #
 #   bash bootstrap/bounded.sh <command> [argument ...]
 
-# An exported SHELLOPTS would carry this script's options to the command.
-# With job control among them, a command that is a shell gives each
-# program that it starts a group of its own, outside the bound.  The
-# command therefore starts with its shell's own options.
-export -n SHELLOPTS
-
 # The script reads each status itself, so a shell option that the
 # environment carries cannot end it between two steps.
 set +e
@@ -89,7 +83,10 @@ STATE="$(mktemp -d)" || {
 }
 
 set -m
-"$@" &
+# The command starts with job control off again.  An exported SHELLOPTS
+# would otherwise carry it to a command that is a shell, which would give
+# each program that it starts a group of its own, outside the bound.
+( set +m; "$@" ) &
 command_pid=$!
 
 # The watchdog sleeps one second LIMIT_S times, so it never ends the
