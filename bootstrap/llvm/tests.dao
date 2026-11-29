@@ -541,7 +541,7 @@ fn main(): i32
   print("")
 
   let pass_count: i32 = 0
-  let total: i32 = 67
+  let total: i32 = 68
   let write_failures: i32 = 0
 
   // -----------------------------------------------------------------
@@ -1566,6 +1566,20 @@ fn main(): i32
     pass_count = pass_count + 1
   else:
     print("FAIL foreign_qualified_hashable_hashmap: " + diags_text(r54.diags))
+
+  // `module::Type::method` calls a static method of an imported type,
+  // and names it as a value, as `Type::method` does in the type's own
+  // module: the program exits with 3 + 4, twice.
+  let qualified_static = Vector<graph::SourceInput>::new()
+  qualified_static = qualified_static.push(graph::SourceInput("geo.dao", "module app::geo\nclass Point:\n  x: i32\n  y: i32\n  fn origin(): Point -> Point(3, 4)\n  fn sum(self): i32 -> self.x + self.y\n", false))
+  qualified_static = qualified_static.push(graph::SourceInput("main.dao", "module app::main\nimport app::geo\nfn main(): i32\n  let p: geo::Point = geo::Point::origin()\n  let make = geo::Point::origin\n  return p.sum() + make().sum()\n", false))
+  let qualified_static_result = lower_program_to_llvm_text(qualified_static)
+  write_failures = write_failures + emit_ir("qualified_static_method_of_imported_type", qualified_static_result, 14)
+  if qualified_static_result.ok:
+    print("PASS qualified_static_method_of_imported_type")
+    pass_count = pass_count + 1
+  else:
+    print("FAIL qualified_static_method_of_imported_type: " + diags_text(qualified_static_result.diags))
 
   // `and` and `or` skip a right operand the left one makes
   // irrelevant, and otherwise yield the right operand's value.  `tripped`

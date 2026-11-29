@@ -197,7 +197,7 @@ infer rules for them here:
 | §3 imports | conforms (Task 31) | conforms (Tasks 25 and 26) |
 | §4 exports, same-module access | conforms (Task 31) | conforms (Task 26) |
 | §5 `extend` scoping | conforms (Task 31, including canonical prelude `Equatable` and `Hashable`) | conforms (Task 26 §6.5, including canonical prelude `Equatable` and `Hashable`) |
-| §6 qualified forms | conforms (Task 31) | `b::f`, `b::T`, and `b::E::V` conform (Task 27). `extend ... as b::C` and `<T: b::C>` conform. Class-body `as b::C`, `deny b::C`, and `b::T::m` await Task 33. |
+| §6 qualified forms | conforms (Task 31) | `b::f`, `b::T`, and `b::E::V` conform (Task 27). `extend ... as b::C`, `<T: b::C>`, and `b::T::m` conform. Class-body `as b::C` and `deny b::C` await Task 33. |
 | §7 prelude | conforms (Task 31) | partial (Tasks 38 and 41): scope order, shadowing, identity, reserved names, prelude `extend` visibility, and derived conformance conform. Prelude files load partially, and probe columns omit full `hir`, `mir`, and `llvm` prelude runs. |
 | §8 entry module | conforms (Task 31) | not implemented (Task 33): no driver or entry concept, and MIR flattens all functions |
 | §9 determinism | conforms (Task 31, `multifile_build_test` compares two file orders' IR) | graph construction conforms (Task 25 §8), and program-level output determinism awaits Task 33 |

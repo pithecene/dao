@@ -2623,9 +2623,9 @@ fn check_qualname_expr_mode(ts: TS, node_idx: i64, seg_lp: i64, seg_count: i64, 
     let second_name: string = ts_tok_name(ts, second_tidx)
     // Explicit rejection of unsupported deeper qualification.
     if segs.length() > 2:
-      // Could be mod::Enum::Variant (exactly 3 segments) or
-      // mod::Type::method (rejected). Anything deeper than 3
-      // segments is always rejected per the D4 case table.
+      // mod::Enum::Variant or mod::Type::method (exactly 3 segments).
+      // Anything deeper than 3 segments is always rejected per the D4
+      // case table.
       if segs.length() > 3:
         let sp_deep: Span = ts_tok_span(ts, segs.get(3))
         return ts_add_diag(ts, sp_deep, "nested module access not supported in this release")
@@ -2651,8 +2651,19 @@ fn check_qualname_expr_mode(ts: TS, node_idx: i64, seg_lp: i64, seg_count: i64, 
                   let vsp: Span = ts_tok_span(ts, variant_tidx)
                   return ts_add_diag(ts, vsp, "'" + variant_name + "' is not a variant of enum '" + second_name + "'")
             base::TypeKind::TStruct:
-              let sp: Span = ts_tok_span(ts, segs.get(2))
-              return ts_add_diag(ts, sp, "associated items on imported types are not supported in this release (Task 28)")
+              // mod::Type::method names a method of the exported type
+              // (CONTRACT_MODULE_SYSTEM.md §6), typed as the method so
+              // a call checks against its signature, as `Type::method`
+              // is.  A call refuses an instance method reached this way.
+              let member_tidx: i64 = segs.get(2)
+              let member_name: string = ts_tok_name(ts, member_tidx)
+              let msym: i64 = find_inherent_method_sym(ts.reg.methods, member_name, exp_ti)
+              if msym < 0:
+                return ts_add_diag(ts, ts_tok_span(ts, member_tidx), "type '" + second_name + "' of module '" + ts_tok_name(ts, first_tidx) + "' has no static member '" + member_name + "'")
+              let mti: i64 = sym_type_at(ts, msym)
+              if mti >= 0:
+                return ts_set_expr_type(ts, node_idx, mti)
+              return ts
       let sp: Span = ts_tok_span(ts, segs.get(2))
       return ts_add_diag(ts, sp, "nested module access not supported in this release")
     // Two-segment: mod::name — the symbol the resolver chose for the
@@ -4461,9 +4472,12 @@ fn check_call_expr(ts: TS, node_idx: i64, callee: i64, args_lp: i64, targs: Writ
           let csym: i64 = lookup_use(r, csegs.get(0))
           if csym >= 0:
             let csym_obj: resolver::Symbol = r.tc.symbols.get(csym)
-            // D4: Module-qualified call (e.g. fmt::print(...))
+            // D4: Module-qualified call (e.g. fmt::print(...)).  Only in
+            // `module::name` is the second segment the callee: in
+            // `module::Type::member` it is the type, which the qualified
+            // name's own check has already answered for.
             if resolver::symbol_kind_name(csym_obj.kind) == "Module":
-              if csegs.length() >= 2:
+              if csegs.length() == 2:
                 let fn_name: string = ts_tok_name(r, csegs.get(1))
                 let exp_sym: i64 = lookup_use(r, csegs.get(1))
                 if exp_sym < 0:

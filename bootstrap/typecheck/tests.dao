@@ -187,7 +187,7 @@ fn main(): i32
   print("")
 
   let pass_count: i32 = 0
-  let total: i32 = 369
+  let total: i32 = 372
 
   // Test 1: correct_arithmetic
   let src1: string = "fn main(): i32\n  return 1 + 2\n"
@@ -787,6 +787,17 @@ fn main(): i32
     pass_count = pass_count + 1
   else:
     print("FAIL d4_invalid_variant_diagnostic")
+
+  // mod::Type::method names a static method of the exported type, as
+  // `Type::method` does in the type's own module.  A member the type
+  // does not declare, and an instance method, are refused.
+  let qsm_lib = Vector<graph::SourceInput>::new().push(graph::SourceInput("geo.dao", "module app::geo\nclass Point:\n  x: i32\n  y: i32\n  fn origin(): Point -> Point(3, 4)\n  fn sum(self): i32 -> self.x + self.y\n", false))
+  if tc_expect_program_errors("qualified_static_method_of_imported_type", qsm_lib, "module app::main\nimport app::geo\nfn f(): i32\n  let p: geo::Point = geo::Point::origin()\n  return p.sum()\n", "main.dao", 0):
+    pass_count = pass_count + 1
+  if tc_expect_program_error_containing("qualified_missing_member_of_imported_type", qsm_lib, "module app::main\nimport app::geo\nfn f(): i32\n  let p: geo::Point = geo::Point::nowhere()\n  return 0\n", "type 'Point' of module 'geo' has no static member 'nowhere'"):
+    pass_count = pass_count + 1
+  if tc_expect_program_error_containing("qualified_instance_method_of_imported_type", qsm_lib, "module app::main\nimport app::geo\nfn f(p: geo::Point): i32\n  return geo::Point::sum(p)\n", "'sum' is an instance method"):
+    pass_count = pass_count + 1
 
   // -----------------------------------------------------------------
   // Task 27 D5: Program-level typecheck orchestration

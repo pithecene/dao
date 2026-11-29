@@ -422,11 +422,12 @@ fn lower_expr(hs: HS, node_idx: i64): HirR
       if named_variant >= 0:
         return lower_variant_value(hs, named_variant, to_i64(-1), Vector<i64>::new(), ti)
       let segs: Vector<i64> = parser::read_list(hs.unit.idx_data, seg_lp)
-      // `Type::method` as a value names one of the type's own methods:
-      // a function reference to its symbol, like a free function's name.
+      // `Type::method` or `module::Type::method` as a value names one of
+      // the type's own methods: a function reference to its symbol, like
+      // a free function's name.
       let smsym: i64 = hir_qualified_method_sym(hs, segs)
       if smsym >= 0:
-        return hs_add_node(hs, HirNode::HirIdent(sym = smsym, typ = hir_sym_type(hs, smsym), tok = segs.get(to_i64(1))))
+        return hs_add_node(hs, HirNode::HirIdent(sym = smsym, typ = hir_sym_type(hs, smsym), tok = segs.get(segs.length() - to_i64(1))))
       // `module::name` names that module's member: a reference to its
       // symbol, as the unqualified name would be.
       let member: i64 = hir_module_member_sym(hs, segs)
@@ -584,9 +585,19 @@ fn hir_module_member_sym(hs: HS, segs: Vector<i64>): i64
   return hir_lookup_use(hs, segs.get(to_i64(1)))
 
 fn hir_qualified_method_sym(hs: HS, segs: Vector<i64>): i64
-  if segs.length() != 2:
-    return to_i64(-1)
-  let head_sym: i64 = hir_lookup_use(hs, segs.get(to_i64(0)))
+  // `Type::method`, or `module::Type::method` with the type reached
+  // through an imported module: the resolver records the export that
+  // the type segment names.
+  let type_seg: i64 = to_i64(0)
+  if segs.length() == to_i64(3):
+    let module_sym: i64 = hir_lookup_use(hs, segs.get(to_i64(0)))
+    if module_sym < 0 or resolver::symbol_kind_name(hs.symbols.get(module_sym).kind) != "Module":
+      return to_i64(-1)
+    type_seg = to_i64(1)
+  else:
+    if segs.length() != to_i64(2):
+      return to_i64(-1)
+  let head_sym: i64 = hir_lookup_use(hs, segs.get(type_seg))
   if head_sym < 0:
     return to_i64(-1)
   // Only a type's name is a namespace (the checker rejects a value's).
@@ -595,7 +606,7 @@ fn hir_qualified_method_sym(hs: HS, segs: Vector<i64>): i64
   let head_ti: i64 = hir_sym_type(hs, head_sym)
   if head_ti < 0:
     return to_i64(-1)
-  return typecheck::find_inherent_method_sym(hs.typecheck.lookup.methods, hs_tok_name(hs, segs.get(to_i64(1))), head_ti)
+  return typecheck::find_inherent_method_sym(hs.typecheck.lookup.methods, hs_tok_name(hs, segs.get(type_seg + to_i64(1))), head_ti)
 
 // Emit a call of the method symbol `msym` (its type names the result):
 // the receiver, when there is one, then the arguments in order.
@@ -736,7 +747,7 @@ fn lower_call_expr(hs: HS, node_idx: i64, callee: i64, args_lp: i64, names_lp: i
       let qsegs: Vector<i64> = parser::read_list(hs.unit.idx_data, seg_lp)
       let smsym: i64 = hir_qualified_method_sym(hs, qsegs)
       if smsym >= 0:
-        return emit_method_call(hs, smsym, qsegs.get(to_i64(1)), to_i64(-1), args_lp, ti)
+        return emit_method_call(hs, smsym, qsegs.get(qsegs.length() - to_i64(1)), to_i64(-1), args_lp, ti)
 
   // ---------------------------------------------------------------
   // Normal call path (non-method)
