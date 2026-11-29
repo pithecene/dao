@@ -113,9 +113,15 @@ mkdir -p "$TREE/build/bootstrap_audit" "$TREE/docs" \
   && echo "an earlier run's host" > "$TREE/build/bootstrap_audit/host.txt" \
   && echo "an earlier run's report" > "$TREE/docs/bootstrap_closure.md" \
   || { echo "FAIL: could not write an earlier run's records"; exit 1; }
-# A `mktemp` that fails, for the case where bounded.sh cannot set a bound.
-mkdir "$WORK/no_mktemp" && printf 'exit 1\n' > "$WORK/no_mktemp/mktemp" && chmod +x "$WORK/no_mktemp/mktemp" \
-  || { echo "FAIL: could not write a failing mktemp"; exit 1; }
+# Two `mktemp` programs for the cases where bounded.sh cannot set a bound:
+# one that fails, and one that works once and fails from then on, which
+# lets the host compiler's bound pass and stops the probes' bound.
+real_mktemp="$(command -v mktemp)" || { echo "FAIL: no mktemp on this host"; exit 1; }
+mkdir "$WORK/no_mktemp" "$WORK/one_mktemp" \
+  && printf '#!/bin/sh\nexit 1\n' > "$WORK/no_mktemp/mktemp" \
+  && printf '#!/bin/sh\n[ -e "%s" ] && exit 1\n: > "%s"\nexec "%s" "$@"\n' "$WORK/one_mktemp/used" "$WORK/one_mktemp/used" "$real_mktemp" > "$WORK/one_mktemp/mktemp" \
+  && chmod +x "$WORK/no_mktemp/mktemp" "$WORK/one_mktemp/mktemp" \
+  || { echo "FAIL: could not write the failing mktemp programs"; exit 1; }
 
 # The tree's directories, and each file with its checksum.
 tree_state() {
@@ -126,18 +132,21 @@ tree_at_start="$(tree_state)"
 # audit_output <variable=value ...>: the audit's output and status in the
 # scratch tree under those bounds alone, whatever the environment holds.
 audit_output() {
-  ( cd "$TREE" && env -u AUDIT_MEMORY_KB -u AUDIT_SECONDS -u BOOTSTRAP_SECONDS "$@" bash bootstrap/audit_closure.sh build 2>&1 )
+  ( cd "$TREE" && env -u AUDIT_MEMORY_KB -u AUDIT_SECONDS -u BOOTSTRAP_SECONDS "$@" bash bootstrap/audit_closure.sh $AUDIT_MODE build 2>&1 )
 }
 
 # audit_refuses <case> <reason> <variable=value ...>: the audit ends with
-# status 1 and a line that holds <reason>, and changes nothing in its tree.
+# status 1 and a line that holds <reason>, a pattern, and changes nothing
+# in its tree.  AUDIT_MODE holds --report-only for a report of an earlier
+# run.
+AUDIT_MODE=""
 audit_refuses() {
   local name="$1" reason="$2" got got_status
   shift 2
   got="$(audit_output "$@")"; got_status=$?
   [ "$got_status" -eq 1 ] || fail "$name: expected status 1, got $got_status"
   case "$got" in
-    "audit: "*"$reason"*) ;;
+    "audit: "*$reason*) ;;
     *) fail "$name: expected a refusal with '$reason', got '$got'" ;;
   esac
   [ "$(tree_state)" = "$tree_at_start" ] || fail "$name: the audit changed its tree"
@@ -155,15 +164,15 @@ audit_refuses seconds_over_a_day "$seconds_refused" AUDIT_SECONDS=86401
 # The host compiler's bound is the caller's BOOTSTRAP_SECONDS, which the
 # audit judges before its inventory, in a report of an earlier run too.
 audit_refuses host_seconds_zero "$seconds_refused" BOOTSTRAP_SECONDS=0
-host_report="$(cd "$TREE" && env BOOTSTRAP_SECONDS=0 bash bootstrap/audit_closure.sh --report-only build 2>&1)"
-case "$host_report" in
-  "audit: BOOTSTRAP_SECONDS"*) ;;
-  *) fail "host_seconds_zero_report: expected a refusal of BOOTSTRAP_SECONDS, got '$host_report'" ;;
-esac
-[ "$(tree_state)" = "$tree_at_start" ] || fail "host_seconds_zero_report: the audit changed its tree"
+AUDIT_MODE="--report-only"
+audit_refuses host_seconds_zero_report "$seconds_refused" BOOTSTRAP_SECONDS=0
+AUDIT_MODE=""
 # A bound that bounded.sh accepts and cannot set is reported with its
 # cause, not as a refused value.
-audit_refuses no_bound_set "no temporary directory for the bound's state" AUDIT_SECONDS=600 "PATH=$WORK/no_mktemp:$PATH"
+no_state="bounded: no temporary directory for the bound's state"
+audit_refuses no_host_bound_set "BOOTSTRAP_SECONDS sets no bound on a host compiler run: $no_state" "PATH=$WORK/no_mktemp:$PATH"
+audit_refuses no_probe_bound_set "no probe can start under AUDIT_SECONDS='600'*: $no_state" AUDIT_SECONDS=600 "PATH=$WORK/one_mktemp:$PATH"
+[ -e "$WORK/one_mktemp/used" ] || fail "no_probe_bound_set: the host compiler's bound did not take its turn first"
 
 # audit_accepts <case> <variable=value ...>: the audit goes past its
 # bounds to its inventory, where the tree's missing sources stop it.

@@ -49,6 +49,11 @@ LIMIT_S="${AUDIT_SECONDS:-600}"
 # own line says whether it refused the value or could not set a bound.
 refusal="$(bash bootstrap/bounded.sh true 2>&1)" \
   || { echo "audit: BOOTSTRAP_SECONDS sets no bound on a host compiler run: $refusal"; exit 1; }
+# One probe under both bounds.  bounded.sh ends a probe that outlasts
+# LIMIT_S with status 124, and needs no `timeout` program.
+bounded_probe() {
+  ( ulimit -v "$LIMIT_KB" 2> /dev/null; BOOTSTRAP_SECONDS="$LIMIT_S" bash bootstrap/bounded.sh "$@" )
+}
 # A fresh run alone sets and records its bounds: a report of an earlier
 # run reads the ones that held for it.
 if [ "$REPORT_ONLY" -eq 0 ]; then
@@ -61,9 +66,6 @@ if [ "$REPORT_ONLY" -eq 0 ]; then
   esac
   LIMIT_KB="$((10#$LIMIT_KB))"
   [ "$LIMIT_KB" -gt 0 ] || { echo "audit: AUDIT_MEMORY_KB must be a positive whole number of KiB, got zero"; exit 1; }
-  # bounded.sh judges the probes' bound in the same way.
-  refusal="$(BOOTSTRAP_SECONDS="$LIMIT_S" bash bootstrap/bounded.sh true 2>&1)" \
-    || { echo "audit: AUDIT_SECONDS='$LIMIT_S' sets no bound on a probe's time: $refusal"; exit 1; }
   # The ceiling as the run's record states it: the KiB that were applied,
   # and the same in GiB without rounding to a whole one.
   LIMIT_TEXT="$(awk -v kb="$LIMIT_KB" 'BEGIN { printf "%g GiB (%d KiB)", kb / 1048576, kb }')"
@@ -78,6 +80,11 @@ if [ "$REPORT_ONLY" -eq 0 ]; then
   else
     echo "audit: ulimit -v $LIMIT_KB failed on $(uname -s)"; exit 1
   fi
+  # A command that does nothing goes through the probes' own bounds, so
+  # a time bound that bounded.sh refuses and a ceiling under which
+  # nothing starts both stop the audit here, with the cause.
+  refusal="$(bounded_probe true 2>&1)" \
+    || { echo "audit: no probe can start under AUDIT_SECONDS='$LIMIT_S' and AUDIT_MEMORY_KB='$LIMIT_KB': $refusal"; exit 1; }
 fi
 
 mkdir -p "$OUT" "$AUDIT_OUT"
@@ -182,11 +189,6 @@ fi
 #    gets a line naming the stage it died in and the panic message.
 #    Stages run in pipeline order and stop at the first that dies: every
 #    later one would die the same way.
-# One probe under both bounds.  bounded.sh ends a probe that outlasts
-# LIMIT_S with status 124, and needs no `timeout` program.
-bounded_probe() {
-  ( ulimit -v "$LIMIT_KB" 2> /dev/null; BOOTSTRAP_SECONDS="$LIMIT_S" bash bootstrap/bounded.sh "$@" )
-}
 # The same, with the probe's peak resident memory in KiB and its wall
 # time in seconds written to $1.  `time` runs inside the bound, so it
 # measures the probe alone and not the bound's watchdog.  GNU time
