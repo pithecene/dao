@@ -4,6 +4,10 @@
 # refuses a bound that it cannot hold before the command starts.
 # audit_closure.sh refuses such a bound before it writes anything.
 #   bounds_test.sh <repo root>
+
+# The test reads each status itself, so a shell option that the
+# environment carries cannot end it at a status that it expects.
+set +e
 set -u
 # The scripts run from other directories, so the root is absolute.  With
 # CDPATH set, `cd` would print the directory as well.
@@ -58,19 +62,35 @@ refuses six_digits 100000
 # that it started ends with it.  That program adds a line to a file five
 # times a second, so the file stops growing once it has ended.  A process
 # number would not say so: an ended program keeps its number until it is
-# reaped.
+# reaped.  The program ends by itself after 30 seconds, so a bound that
+# does not hold fails the case and leaves nothing running.
 cat > "$WORK/outlasts.sh" <<'EOF'
-bash -c 'while :; do echo beat >> "$1"; sleep 0.2; done' beats "$1" &
+bash -c 'for _ in $(seq 150); do echo beat >> "$1"; sleep 0.2; done' beats "$1" &
 wait
 EOF
-ends outlasts 124 2 bash "$WORK/outlasts.sh" "$WORK/beats"
-if [ -s "$WORK/beats" ]; then
-  beats_at_end="$(wc -l < "$WORK/beats")"
-  sleep 1
-  [ "$(wc -l < "$WORK/beats")" -eq "$beats_at_end" ] || fail "outlasts: the program that the command started is still running"
-else
-  fail "outlasts: the program that the command started never ran"
-fi
+# outlasts <case> [<variable=value>]: the case under a bound of two
+# seconds, with that variable in the environment of bounded.sh.
+outlasts() {
+  local name="$1" got beats_at_end
+  shift
+  rm -f "$WORK/beats"
+  env "$@" BOOTSTRAP_SECONDS=2 bash "$BOUNDED" bash "$WORK/outlasts.sh" "$WORK/beats" > /dev/null 2>&1; got=$?
+  [ "$got" -eq 124 ] || fail "$name: expected status 124, got $got"
+  if [ -s "$WORK/beats" ]; then
+    beats_at_end="$(wc -l < "$WORK/beats")"
+    sleep 1
+    [ "$(wc -l < "$WORK/beats")" -eq "$beats_at_end" ] || fail "$name: the program that the command started is still running"
+  else
+    fail "$name: the program that the command started never ran"
+  fi
+}
+
+outlasts outlasts
+# Exported shell options reach the command as the caller set them, and
+# the job control of bounded.sh does not reach it with them.
+outlasts outlasts_with_exported_options SHELLOPTS=errexit
+env SHELLOPTS=errexit BOOTSTRAP_SECONDS=60 bash "$BOUNDED" bash -c 'false; exit 0' > /dev/null 2>&1
+[ "$?" -eq 1 ] || fail "exported_options: the command did not receive the caller's errexit"
 
 # The audit runs in a tree of its own that holds its scripts and the
 # manifests alone, so no case can write into the repository.  The tree
@@ -81,7 +101,21 @@ mkdir -p "$TREE/bootstrap" || { echo "FAIL: no scratch tree for the audit"; exit
 cp "$ROOT/bootstrap/audit_closure.sh" "$ROOT/bootstrap/bounded.sh" "$ROOT/bootstrap/program_sources.sh" "$TREE/bootstrap/" \
   && cp -R "$ROOT/bootstrap/programs" "$TREE/bootstrap/programs" \
   || { echo "FAIL: could not copy the audit into its scratch tree"; exit 1; }
-tree_at_start="$(cd "$TREE" && find . | LC_ALL=C sort)"
+# An earlier run's records and report, which a refused run must keep.
+mkdir -p "$TREE/build/bootstrap_audit" "$TREE/docs" \
+  && echo "an earlier run's matrix" > "$TREE/build/bootstrap_audit/closure.txt" \
+  && echo "an earlier run's host" > "$TREE/build/bootstrap_audit/host.txt" \
+  && echo "an earlier run's report" > "$TREE/docs/bootstrap_closure.md" \
+  || { echo "FAIL: could not write an earlier run's records"; exit 1; }
+# A `mktemp` that fails, for the case where bounded.sh cannot set a bound.
+mkdir "$WORK/no_mktemp" && printf 'exit 1\n' > "$WORK/no_mktemp/mktemp" && chmod +x "$WORK/no_mktemp/mktemp" \
+  || { echo "FAIL: could not write a failing mktemp"; exit 1; }
+
+# The tree's directories, and each file with its checksum.
+tree_state() {
+  ( cd "$TREE" && find . -type d | LC_ALL=C sort && find . -type f -exec cksum {} + | LC_ALL=C sort )
+}
+tree_at_start="$(tree_state)"
 
 # audit_output <variable=value ...>: the audit's output and status in the
 # scratch tree under those bounds alone, whatever the environment holds.
@@ -89,41 +123,50 @@ audit_output() {
   ( cd "$TREE" && env -u AUDIT_MEMORY_KB -u AUDIT_SECONDS "$@" bash bootstrap/audit_closure.sh build 2>&1 )
 }
 
-# audit_refuses <case> <variable> <value>: the audit refuses the bound
-# with status 1 and a line that names the variable, and writes nothing.
+# audit_refuses <case> <reason> <variable=value ...>: the audit ends with
+# status 1 and a line that holds <reason>, and changes nothing in its tree.
 audit_refuses() {
-  local name="$1" variable="$2" value="$3" got got_status
-  got="$(audit_output "$variable=$value")"; got_status=$?
+  local name="$1" reason="$2" got got_status
+  shift 2
+  got="$(audit_output "$@")"; got_status=$?
   [ "$got_status" -eq 1 ] || fail "$name: expected status 1, got $got_status"
   case "$got" in
-    "audit: $variable"*) ;;
-    *) fail "$name: expected a refusal of $variable, got '$got'" ;;
+    "audit: "*"$reason"*) ;;
+    *) fail "$name: expected a refusal with '$reason', got '$got'" ;;
   esac
-  [ "$(cd "$TREE" && find . | LC_ALL=C sort)" = "$tree_at_start" ] || fail "$name: the audit wrote into its tree"
+  [ "$(tree_state)" = "$tree_at_start" ] || fail "$name: the audit changed its tree"
 }
 
-audit_refuses memory_word AUDIT_MEMORY_KB unlimited
-audit_refuses memory_zero AUDIT_MEMORY_KB 000
-audit_refuses memory_fraction AUDIT_MEMORY_KB 1.5
-audit_refuses memory_sixteen_digits AUDIT_MEMORY_KB 1000000000000000
-audit_refuses seconds_zero AUDIT_SECONDS 0
-audit_refuses seconds_word AUDIT_SECONDS soon
-audit_refuses seconds_over_a_day AUDIT_SECONDS 86401
+memory_refused="AUDIT_MEMORY_KB must be a positive whole number of KiB"
+seconds_refused="BOOTSTRAP_SECONDS must be a whole number of seconds from 1 to 86400"
+audit_refuses memory_word "$memory_refused" AUDIT_MEMORY_KB=unlimited
+audit_refuses memory_zero "$memory_refused" AUDIT_MEMORY_KB=000
+audit_refuses memory_fraction "$memory_refused" AUDIT_MEMORY_KB=1.5
+audit_refuses memory_sixteen_digits "$memory_refused" AUDIT_MEMORY_KB=1000000000000000
+audit_refuses seconds_zero "$seconds_refused" AUDIT_SECONDS=0
+audit_refuses seconds_word "$seconds_refused" AUDIT_SECONDS=soon
+audit_refuses seconds_over_a_day "$seconds_refused" AUDIT_SECONDS=86401
+# A bound that bounded.sh accepts and cannot set is reported with its
+# cause, not as a refused value.
+audit_refuses no_bound_set "no temporary directory for the bound's state" AUDIT_SECONDS=600 "PATH=$WORK/no_mktemp:$PATH"
 
-# audit_accepts <case> [<variable=value>]: the audit goes past its bounds
-# to its inventory, where the tree's missing sources stop it.
+# audit_accepts <case> <variable=value ...>: the audit goes past its
+# bounds to its inventory, where the tree's missing sources stop it.  A
+# host whose own limit is under the ceiling cannot set it, and the audit
+# says so in place of the inventory's line.
 audit_accepts() {
   local name="$1" got
   shift
   got="$(audit_output "$@")"
   case "$got" in
     *"audit: a manifest lists "*", which is no file") ;;
+    "audit: ulimit -v "*" failed on "*) ;;
     *) fail "$name: expected the audit to reach its inventory, got '$got'" ;;
   esac
-  rm -rf "$TREE/build" "$TREE/bootstrap/llvm"
+  rm -rf "$TREE/bootstrap/llvm"
 }
 
-audit_accepts default_bounds
+audit_accepts default_bounds AUDIT_SECONDS=600
 audit_accepts least_seconds AUDIT_SECONDS=1
 audit_accepts most_seconds AUDIT_SECONDS=86400
 audit_accepts memory_leading_zeroes AUDIT_MEMORY_KB=06291456
