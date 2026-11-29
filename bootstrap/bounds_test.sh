@@ -115,13 +115,28 @@ mkdir -p "$TREE/build/bootstrap_audit" "$TREE/docs" \
   || { echo "FAIL: could not write an earlier run's records"; exit 1; }
 # Two `mktemp` programs for the cases where bounded.sh cannot set a bound:
 # one that fails, and one that works once and fails from then on, which
-# lets the host compiler's bound pass and stops the probes' bound.
+# lets the host compiler's bound pass and stops the probes' bound.  The
+# second reads its marker and the host's own mktemp from its environment.
 real_mktemp="$(command -v mktemp)" || { echo "FAIL: no mktemp on this host"; exit 1; }
-mkdir "$WORK/no_mktemp" "$WORK/one_mktemp" \
-  && printf '#!/bin/sh\nexit 1\n' > "$WORK/no_mktemp/mktemp" \
-  && printf '#!/bin/sh\n[ -e "%s" ] && exit 1\n: > "%s"\nexec "%s" "$@"\n' "$WORK/one_mktemp/used" "$WORK/one_mktemp/used" "$real_mktemp" > "$WORK/one_mktemp/mktemp" \
-  && chmod +x "$WORK/no_mktemp/mktemp" "$WORK/one_mktemp/mktemp" \
-  || { echo "FAIL: could not write the failing mktemp programs"; exit 1; }
+mkdir "$WORK/no_mktemp" "$WORK/one_mktemp" || { echo "FAIL: no directories for the failing mktemp programs"; exit 1; }
+printf '#!/bin/sh\nexit 1\n' > "$WORK/no_mktemp/mktemp"
+cat > "$WORK/one_mktemp/mktemp" <<'EOF'
+#!/bin/sh
+[ -e "$MKTEMP_USED" ] && exit 1
+: > "$MKTEMP_USED"
+exec "$MKTEMP_OF_HOST" "$@"
+EOF
+chmod +x "$WORK/no_mktemp/mktemp" "$WORK/one_mktemp/mktemp" || { echo "FAIL: could not write the failing mktemp programs"; exit 1; }
+
+# The ceiling that the cases about other bounds run under.  A host other
+# than Darwin whose own limit is under the audit's default cannot set the
+# default, so those cases take the host's limit.
+default_kb=6291456
+ceiling_kb="$default_kb"
+if [ "$(uname -s)" != "Darwin" ] && ! ( ulimit -v "$default_kb" ) > /dev/null 2>&1; then
+  ceiling_kb="$(ulimit -Hv)"
+fi
+ceiling="AUDIT_MEMORY_KB=$ceiling_kb"
 
 # The tree's directories, and each file with its checksum.
 tree_state() {
@@ -158,9 +173,9 @@ audit_refuses memory_word "$memory_refused" AUDIT_MEMORY_KB=unlimited
 audit_refuses memory_zero "$memory_refused" AUDIT_MEMORY_KB=000
 audit_refuses memory_fraction "$memory_refused" AUDIT_MEMORY_KB=1.5
 audit_refuses memory_sixteen_digits "$memory_refused" AUDIT_MEMORY_KB=1000000000000000
-audit_refuses seconds_zero "$seconds_refused" AUDIT_SECONDS=0
-audit_refuses seconds_word "$seconds_refused" AUDIT_SECONDS=soon
-audit_refuses seconds_over_a_day "$seconds_refused" AUDIT_SECONDS=86401
+audit_refuses seconds_zero "$seconds_refused" "$ceiling" AUDIT_SECONDS=0
+audit_refuses seconds_word "$seconds_refused" "$ceiling" AUDIT_SECONDS=soon
+audit_refuses seconds_over_a_day "$seconds_refused" "$ceiling" AUDIT_SECONDS=86401
 # The host compiler's bound is the caller's BOOTSTRAP_SECONDS, which the
 # audit judges before its inventory, in a report of an earlier run too.
 audit_refuses host_seconds_zero "$seconds_refused" BOOTSTRAP_SECONDS=0
@@ -171,8 +186,18 @@ AUDIT_MODE=""
 # cause, not as a refused value.
 no_state="bounded: no temporary directory for the bound's state"
 audit_refuses no_host_bound_set "BOOTSTRAP_SECONDS sets no bound on a host compiler run: $no_state" "PATH=$WORK/no_mktemp:$PATH"
-audit_refuses no_probe_bound_set "no probe can start under AUDIT_SECONDS='600'*: $no_state" AUDIT_SECONDS=600 "PATH=$WORK/one_mktemp:$PATH"
+audit_refuses no_probe_bound_set "no probe can start under AUDIT_SECONDS='600'*: $no_state" "$ceiling" AUDIT_SECONDS=600 \
+  "PATH=$WORK/one_mktemp:$PATH" "MKTEMP_USED=$WORK/one_mktemp/used" "MKTEMP_OF_HOST=$real_mktemp"
 [ -e "$WORK/one_mktemp/used" ] || fail "no_probe_bound_set: the host compiler's bound did not take its turn first"
+# A ceiling that the host sets and under which nothing starts stops the
+# audit as well.  Darwin sets no ceiling, so it has no such case.
+if ( ulimit -v 1 ) > /dev/null 2>&1; then
+  audit_refuses ceiling_too_small "no probe can start under AUDIT_SECONDS='600' and AUDIT_MEMORY_KB='1'" AUDIT_MEMORY_KB=1 AUDIT_SECONDS=600
+fi
+# The audit refuses its default ceiling on a host that cannot set it.
+if [ "$ceiling_kb" != "$default_kb" ]; then
+  audit_refuses default_ceiling_not_settable "ulimit -v $default_kb failed on " AUDIT_SECONDS=600
+fi
 
 # audit_accepts <case> <variable=value ...>: the audit goes past its
 # bounds to its inventory, where the tree's missing sources stop it.
@@ -187,18 +212,10 @@ audit_accepts() {
   rm -rf "$TREE/bootstrap/llvm"
 }
 
-# A host other than Darwin whose own limit is under the default ceiling
-# cannot set it.  There the audit refuses to run, and no valid bound
-# takes it to its inventory.
-ceiling_kb=6291456
-if [ "$(uname -s)" != "Darwin" ] && ! ( ulimit -v "$ceiling_kb" ) > /dev/null 2>&1; then
-  audit_refuses ceiling_not_settable "ulimit -v $ceiling_kb failed on " AUDIT_SECONDS=600
-else
-  audit_accepts default_bounds AUDIT_SECONDS=600
-  audit_accepts least_seconds AUDIT_SECONDS=1
-  audit_accepts most_seconds AUDIT_SECONDS=86400
-  audit_accepts memory_leading_zeroes "AUDIT_MEMORY_KB=0$ceiling_kb"
-fi
+[ "$ceiling_kb" != "$default_kb" ] || audit_accepts default_bounds
+audit_accepts least_seconds "$ceiling" AUDIT_SECONDS=1
+audit_accepts most_seconds "$ceiling" AUDIT_SECONDS=86400
+audit_accepts memory_leading_zeroes "AUDIT_MEMORY_KB=0$ceiling_kb"
 
 if [ "$failures" -ne 0 ]; then
   echo "$failures failure(s)"
