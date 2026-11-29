@@ -165,7 +165,7 @@ fn program_concrete_from_inputs(inputs: Vector<graph::SourceInput>): mir::Progra
   let pt = typecheck::ProgramTyped(p, typecheck::registry_new(p.resolve.symbols, p.module_graph.modules))
   resource memory typecheck =>
     pt = typecheck::program_check(p)
-  let pm = mir::ProgramMir(pt.program, mir::mir_result_empty())
+  let pm = mir::program_mir_empty(pt.program)
   resource memory mir =>
     pm = mir::program_run_mir(pt.program)
   let pc = mir::ProgramConcrete(pm.program, pm.mir)

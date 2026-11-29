@@ -176,7 +176,7 @@ fn main(): i32
   print("")
 
   let pass_count: i32 = 0
-  let total: i32 = 61
+  let total: i32 = 62
 
   // -----------------------------------------------------------------
   // Test 1: minimal program produces MirModule + MirFunction
@@ -1024,6 +1024,24 @@ fn main(): i32
     pass_count = pass_count + 1
   else:
     print("FAIL logical_operators_branch_around_right_operand: " + i64_to_string(logical_branches) + " branches, " + i64_to_string(logical_binaries) + " binaries, " + i64_to_string(r_logical.diags.length()) + " diagnostics")
+
+  // MIR says where its own diagnostics begin in the program's list,
+  // after the checker's and after those of the HIR that it lowers.
+  // `wrong` returns an integer for a bool, which the checker reports.
+  // `let g = c.get` is a method value, which HIR reports while MIR
+  // lowers it, and `mk().x = 2` stores to no local, which MIR reports.
+  let own_inputs = Vector<graph::SourceInput>::new()
+  own_inputs = own_inputs.push(graph::SourceInput("main.dao", "module app::main\n\nclass C:\n  x: i64\n  fn get(self): i64 -> self.x\n\nclass P:\n  x: i32\n\nfn mk(): P -> P(1)\n\nfn wrong(): bool\n  return 1\n\nfn f(c: C): i32\n  let g = c.get\n  mk().x = 2\n  return 0\n", false))
+  let own_pm = mir_of_program(own_inputs)
+  let own_diags = own_pm.program.diags
+  let own_marked = false
+  if own_diags.length() == 3 and own_pm.own_diags_from == 2:
+    own_marked = index_of(own_diags.get(2).diag.message, "unsupported assignment target") >= 0
+  if own_marked:
+    print("PASS program_mir_marks_its_own_diagnostics")
+    pass_count = pass_count + 1
+  else:
+    print("FAIL program_mir_marks_its_own_diagnostics: expected 3 diagnostics with MIR's own from 2, got " + i64_to_string(own_diags.length()) + " from " + i64_to_string(own_pm.own_diags_from))
 
   // -----------------------------------------------------------------
   print("")

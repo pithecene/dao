@@ -10,35 +10,35 @@ A construct absent here is not a bootstrap blocker whatever its Tier B status.
 
 | Construct | Count |
 |---|---|
-| `Identifier` | 42477 |
-| `CallExpr` | 16685 |
-| `Callee` | 16685 |
-| `Args` | 14658 |
-| `FieldExpr` | 13283 |
-| `BinaryExpr` | 8337 |
-| `IntLiteral` | 5824 |
-| `StringLiteral` | 5802 |
-| `LetStatement` | 5622 |
-| `Value` | 4731 |
-| `Target` | 4731 |
-| `Assignment` | 4731 |
-| `Condition` | 4093 |
-| `QualifiedName` | 3654 |
-| `Then` | 3404 |
-| `IfStatement` | 3404 |
-| `ReturnStatement` | 2893 |
-| `Param` | 2261 |
-| `BoolLiteral` | 1527 |
+| `Identifier` | 42552 |
+| `CallExpr` | 16709 |
+| `Callee` | 16709 |
+| `Args` | 14683 |
+| `FieldExpr` | 13297 |
+| `BinaryExpr` | 8379 |
+| `StringLiteral` | 5836 |
+| `IntLiteral` | 5831 |
+| `LetStatement` | 5635 |
+| `Value` | 4738 |
+| `Target` | 4738 |
+| `Assignment` | 4738 |
+| `Condition` | 4096 |
+| `QualifiedName` | 3650 |
+| `Then` | 3407 |
+| `IfStatement` | 3407 |
+| `ReturnStatement` | 2894 |
+| `Param` | 2262 |
+| `BoolLiteral` | 1529 |
 | `Pattern` | 1252 |
 | `Arm` | 1252 |
-| `ReturnType` | 913 |
-| `FunctionDecl` | 913 |
-| `ExpressionStatement` | 906 |
+| `ReturnType` | 914 |
+| `FunctionDecl` | 914 |
+| `ExpressionStatement` | 910 |
 | `WhileStatement` | 689 |
-| `TypeArgs` | 644 |
-| `Else` | 615 |
+| `TypeArgs` | 645 |
+| `Else` | 617 |
 | `UnaryExpr` | 562 |
-| `Field` | 518 |
+| `Field` | 519 |
 | `Scrutinee` | 472 |
 | `MatchStatement` | 472 |
 | `Variant` | 246 |
@@ -98,14 +98,14 @@ it died and why.
 
 | Program | Peak MiB | Seconds | lex | parse | resolve | typecheck | hir | mir | mono | llvm | runs | First blocking diagnostic |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
-| lexer | 62 | 0.52 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 126 / 126 passed | — |
-| parser | 95 | 0.56 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 90 / 90 passed | — |
-| graph | 93 | 0.61 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 12 / 12 passed | — |
-| resolver | 140 | 1.08 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 66 / 66 passed | — |
-| typecheck | 528 | 2.98 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 400 / 400 passed | — |
-| hir | 523 | 1.91 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 50 / 50 tests passed | — |
-| mir | 558 | 2.15 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 61 / 61 tests passed | — |
-| llvm | 626 | 2.30 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 66 / 66 tests passed | — |
+| lexer | 62 | 0.37 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 126 / 126 passed | — |
+| parser | 94 | 0.61 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 90 / 90 passed | — |
+| graph | 92 | 0.60 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 12 / 12 passed | — |
+| resolver | 136 | 1.01 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 66 / 66 passed | — |
+| typecheck | 470 | 2.94 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 400 / 400 passed | — |
+| hir | 467 | 3.18 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 50 / 50 tests passed | — |
+| mir | 501 | 3.24 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 62 / 62 tests passed | — |
+| llvm | 572 | 4.97 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 67 / 67 tests passed | — |
 
 ### What each stage rejects
 
@@ -175,7 +175,7 @@ next.  Sites per program against the parse column above:
 | resolver | 128 | 0 | 0 |
 | typecheck | 313 | 0 | 0 |
 | hir | 272 | 4 | 0 |
-| mir | 431 | 8 | 0 |
+| mir | 432 | 8 | 0 |
 | llvm | 517 | 33 | 0 |
 
 ### Closure surfaces: compiler implementation vs test harness
@@ -192,17 +192,17 @@ or reporting), not by the compiler the Stage-2 crossing runs.
 
 | Prelude function | Compiler | Harness |
 |---|---:|---:|
-| `to_i64` | 1808 | 210 |
-| `print` | 0 | 911 |
-| `new` | 491 | 169 |
-| `i64_to_string` | 271 | 302 |
+| `to_i64` | 1808 | 212 |
+| `print` | 0 | 915 |
+| `new` | 491 | 170 |
+| `i64_to_string` | 271 | 306 |
 | `substring` | 41 | 11 |
 | `length` | 23 | 16 |
-| `index_of` | 8 | 29 |
+| `index_of` | 8 | 30 |
 | `read_file` | 0 | 32 |
 | `make_error` | 25 | 0 |
+| `write_file` | 1 | 23 |
 | `char_at` | 23 | 0 |
-| `write_file` | 1 | 19 |
 | `bool_to_string` | 2 | 16 |
 | `eprint` | 6 | 12 |
 | `file_exists` | 0 | 18 |
@@ -218,7 +218,7 @@ or reporting), not by the compiler the Stage-2 crossing runs.
 | `lines` | 0 | 1 |
 | `parse_i64` | 0 | 1 |
 | `args` | 1 | 0 |
-| **Total** | **2714** | **1776** |
+| **Total** | **2714** | **1792** |
 
 ## 4. Reading the matrix
 

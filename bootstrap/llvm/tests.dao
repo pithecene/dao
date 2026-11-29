@@ -336,13 +336,16 @@ fn closure_probe_sources(name: string, sources: Vector<string>, stage: string): 
     si = to_i64(0)
     while si < sources.length():
       // One reading serves both passes, so the parser's baseline is the
-      // lexer's count over the same text.
-      let src = read_file(sources.get(si))
-      let lexed_before = lex_total.count
-      resource memory lex =>
-        lex_total = closure_lex_source(name, src, lex_total)
-      resource memory parse =>
-        parse_total = closure_parse_source(name, src, lex_total.count - lexed_before, parse_total)
+      // lexer's count over the same text.  The text lives in a domain of
+      // the file's own, and each pass's scratch in one inside it, so the
+      // stage holds one file's text and one pass's scratch at a time.
+      resource memory source =>
+        let src = read_file(sources.get(si))
+        let lexed_before = lex_total.count
+        resource memory lex =>
+          lex_total = closure_lex_source(name, src, lex_total)
+        resource memory parse =>
+          parse_total = closure_parse_source(name, src, lex_total.count - lexed_before, parse_total)
       si = si + to_i64(1)
     cols = cols + closure_count_column(name, "lex", lex_total) + closure_count_column(name, "parse", parse_total)
   if stage == "typecheck":
@@ -362,25 +365,20 @@ fn closure_probe_sources(name: string, sources: Vector<string>, stage: string): 
   if stage == "mir":
     // MIR lowers the program the checker typed, prelude included, from
     // HIR it lowers itself, and its list begins with that HIR's
-    // diagnostics.  The baseline is therefore the list after a HIR
-    // lowering of the same program, so the column counts MIR's own.
-    // Only the count leaves that lowering's domain, so MIR's peak holds
-    // none of it.
+    // diagnostics.  MIR says where its own begin, so the column counts
+    // those alone.
     let checked: ProbedProgram = closure_program_checked(name, sources, false)
-    let carried_into_mir: i64 = 0
-    resource memory hir =>
-      carried_into_mir = hir::program_run_hir(checked.program).diags.length()
-    let pm: mir::ProgramMir = mir::ProgramMir(checked.program, mir::mir_result_empty())
+    let pm: mir::ProgramMir = mir::program_mir_empty(checked.program)
     resource memory mir =>
       pm = mir::program_run_mir(checked.program)
-    closure_report_file_diags(name, "mir", pm.program.diags, carried_into_mir, to_i64(50), sources)
-    cols = cols + closure_stage_file_column(name, "mir", pm.program.diags, carried_into_mir, sources)
+    closure_report_file_diags(name, "mir", pm.program.diags, pm.own_diags_from, to_i64(50), sources)
+    cols = cols + closure_stage_file_column(name, "mir", pm.program.diags, pm.own_diags_from, sources)
   if stage == "mono":
     // Monomorphization over the whole program, prelude included: what it
     // could not make concrete (its diagnostics are the program's, not one
     // file's).
     let checked: ProbedProgram = closure_program_checked(name, sources, false)
-    let pm: mir::ProgramMir = mir::ProgramMir(checked.program, mir::mir_result_empty())
+    let pm: mir::ProgramMir = mir::program_mir_empty(checked.program)
     resource memory mir =>
       pm = mir::program_run_mir(checked.program)
     let carried_into_mono: i64 = pm.mir.diags.length()
@@ -394,7 +392,7 @@ fn closure_probe_sources(name: string, sources: Vector<string>, stage: string): 
     // reports beyond what MIR and monomorphization carried in, and the
     // module written beside the probe for the audit to link and run.
     let checked: ProbedProgram = closure_program_checked(name, sources, false)
-    let pm: mir::ProgramMir = mir::ProgramMir(checked.program, mir::mir_result_empty())
+    let pm: mir::ProgramMir = mir::program_mir_empty(checked.program)
     resource memory mir =>
       pm = mir::program_run_mir(checked.program)
     let pc: mir::ProgramConcrete = mir::ProgramConcrete(pm.program, pm.mir)
@@ -482,14 +480,13 @@ fn closure_probe_prelude(): string
     let lowered: DiagTally = closure_tally_by_path(p.diags, carried_into_hir, path)
     eprint("probe: prelude hir\t" + path + "\t" + i64_to_string(lowered.count) + "\t" + lowered.first)
     i = i + to_i64(1)
-  let carried_into_mir: i64 = p.diags.length()
-  let pm: mir::ProgramMir = mir::ProgramMir(checked, mir::mir_result_empty())
+  let pm: mir::ProgramMir = mir::program_mir_empty(checked)
   resource memory mir =>
     pm = mir::program_run_mir(checked)
   i = to_i64(0)
   while i < inputs.length():
     let path: string = inputs.get(i).path
-    let mir_added: DiagTally = closure_tally_by_path(pm.program.diags, carried_into_mir, path)
+    let mir_added: DiagTally = closure_tally_by_path(pm.program.diags, pm.own_diags_from, path)
     eprint("probe: prelude mir\t" + path + "\t" + i64_to_string(mir_added.count) + "\t" + mir_added.first)
     i = i + to_i64(1)
   return "prelude\tfiles=" + i64_to_string(inputs.length()) + "\n"
@@ -544,7 +541,7 @@ fn main(): i32
   print("")
 
   let pass_count: i32 = 0
-  let total: i32 = 66
+  let total: i32 = 67
   let write_failures: i32 = 0
 
   // -----------------------------------------------------------------
@@ -1344,6 +1341,10 @@ fn main(): i32
   let ill_lowered = probe_dir + "ill_lowered.manifest"
   let probe_assign = probe_dir + "assign.dao"
   let ill_assigned = probe_dir + "ill_assigned.manifest"
+  let probe_unlexed = probe_dir + "unlexed.dao"
+  let only_unlexed = probe_dir + "only_unlexed.manifest"
+  let only_unparsed = probe_dir + "only_unparsed.manifest"
+  let unlexed_then_unparsed = probe_dir + "unlexed_then_unparsed.manifest"
   let misspelt = probe_dir + "misspelt.manifest"
   let empty = probe_dir + "empty.manifest"
   let probe_written = write_file(probe_entry, "module fixture::entry\n\nfn main(): i32 -> 0\n")
@@ -1357,6 +1358,12 @@ fn main(): i32
   probe_written = probe_written and write_file(ill_typed, "source " + probe_entry + "\nsource " + probe_part + "\n")
   probe_written = probe_written and write_file(ill_formed, "source " + probe_entry + "\r\nsource " + probe_unparsed + "\r\n")
   probe_written = probe_written and write_file(ill_lowered, "source " + probe_entry + "\nsource " + probe_method + "\n")
+  // The lexer rejects a string that its line does not close.
+  let unlexed_text = "module fixture::unlexed\n\nfn open(): string -> \"open\n"
+  probe_written = probe_written and write_file(probe_unlexed, unlexed_text)
+  probe_written = probe_written and write_file(only_unlexed, "source " + probe_unlexed + "\n")
+  probe_written = probe_written and write_file(only_unparsed, "source " + probe_unparsed + "\n")
+  probe_written = probe_written and write_file(unlexed_then_unparsed, "source " + probe_unlexed + "\nsource " + probe_unparsed + "\n")
   probe_written = probe_written and write_file(misspelt, "source " + probe_entry + "\nsources " + probe_part + "\n")
   probe_written = probe_written and write_file(empty, "\n")
   if probe_written == false:
@@ -1388,6 +1395,24 @@ fn main(): i32
       pass_count = pass_count + 1
     else:
       print("FAIL closure_probe_mir_column_excludes_hir: hir '" + probe_hir_line + "' mir '" + probe_mir_line + "', and for the store hir '" + assign_hir_line + "' mir '" + assign_mir_line + "'")
+    // The parse column counts what the parser adds to the lexer's count
+    // for the same file.  With a file that the lexer rejects before one
+    // that the parser rejects, each column of the two together is the
+    // sum of that column for each file alone.
+    let unlexed_line = closure_probe_manifest("fixture", only_unlexed, "parse")
+    let unparsed_line = closure_probe_manifest("fixture", only_unparsed, "parse")
+    let both_line = closure_probe_manifest("fixture", unlexed_then_unparsed, "parse")
+    // The lexer reports the open string once, and the parser's list for
+    // that file begins with the lexer's.  The parse column is therefore
+    // the parser's whole count less that one, and not the whole count.
+    let unlexed_parse = closure_column_count(unlexed_line, "fixture\tlex=1\tparse=")
+    let unparsed_parse = closure_column_count(unparsed_line, "fixture\tlex=0\tparse=")
+    let unlexed_own = parser::parse(unlexed_text).diags.length() - to_i64(1)
+    if unlexed_parse == unlexed_own and unparsed_parse > to_i64(0) and both_line == "fixture\tlex=1\tparse=" + i64_to_string(unlexed_parse + unparsed_parse) + "\n":
+      print("PASS closure_probe_parse_column_excludes_lex")
+      pass_count = pass_count + 1
+    else:
+      print("FAIL closure_probe_parse_column_excludes_lex: unlexed '" + unlexed_line + "' with " + i64_to_string(unlexed_own) + " of the parser's own, unparsed '" + unparsed_line + "' both '" + both_line + "'")
     let probe_misspelt_line = closure_probe_manifest("fixture", misspelt, "parse")
     let probe_empty_line = closure_probe_manifest("fixture", empty, "parse")
     // Each record names the manifest, not a source: the probe refused
