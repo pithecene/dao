@@ -1665,10 +1665,18 @@ fn find_prelude_copy_out(p: resolver::Program, ms: MS): i64
 
 // A program lowered to MIR: the program, its diagnostics grown by
 // MIR's (each on its module's file), and the MIR, rooted at a
-// MirProgram.
+// MirProgram.  MIR lowers HIR itself, so the program's list holds the
+// checker's diagnostics, then that HIR's, then MIR's own, which begin
+// at `own_diags_from`.
 class ProgramMir:
   program: resolver::Program
   mir: MirResult
+  own_diags_from: i64
+
+// A program that MIR has not lowered: the value that a lowering in a
+// resource block replaces.
+fn program_mir_empty(p: resolver::Program): ProgramMir
+  return ProgramMir(p, mir_result_empty(), p.diags.length())
 
 // One module's lowered functions: the MIR state after them, and the
 // MirModule node.
@@ -1750,7 +1758,7 @@ fn program_run_mir(p: resolver::Program): ProgramMir
     flat = flat.push(all_diags.get(fi).diag)
     fi = fi + to_i64(1)
   let out: resolver::Program = resolver::Program(hp.module_graph, hp.resolve, hp.typecheck, hp.hir, all_diags)
-  return ProgramMir(out, MirResult(root_r.ms.out.nodes, root_r.ms.out.idx, flat, root_r.mir))
+  return ProgramMir(out, MirResult(root_r.ms.out.nodes, root_r.ms.out.idx, flat, root_r.mir), hp.diags.length())
 
 // The module a single-source program lowers to: its MirProgram holds
 // exactly one.
@@ -1778,7 +1786,7 @@ fn lower_to_mir(src: string): MirResult
     p = resolver::program_run_resolve(p)
   resource memory typecheck =>
     p = typecheck::program_run_typecheck(p)
-  let pm: ProgramMir = ProgramMir(p, mir_result_empty())
+  let pm: ProgramMir = program_mir_empty(p)
   resource memory mir_lowering =>
     pm = program_run_mir(p)
   let r: MirResult = pm.mir

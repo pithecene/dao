@@ -434,10 +434,6 @@ probe. The probe remains as a historical artifact.
 - Decide what `bounded.sh` owes a caller that exports `SHELLOPTS`.  The
   script turns `errexit` off for itself, which takes the option out of
   the exported value before the command starts.
-- Give the closure probe the count of diagnostics that MIR's own HIR
-  lowering reports.  `program_run_mir` lowers HIR itself and exposes no
-  such count, so the probe's `mir` stage lowers HIR once more to find
-  where MIR's own diagnostics begin, in a domain that it then reclaims.
 - Move the pointer-operation codes (`ptr_op_new` and its siblings) from
   `bootstrap::typecheck` to `bootstrap::base`, so `mir` and `llvm` read
   the codes as `base::ptr_op_*`.  Both passes still import the checker

@@ -336,13 +336,14 @@ fn closure_probe_sources(name: string, sources: Vector<string>, stage: string): 
     si = to_i64(0)
     while si < sources.length():
       // One reading serves both passes, so the parser's baseline is the
-      // lexer's count over the same text.
-      let src = read_file(sources.get(si))
-      let lexed_before = lex_total.count
-      resource memory lex =>
-        lex_total = closure_lex_source(name, src, lex_total)
-      resource memory parse =>
-        parse_total = closure_parse_source(name, src, lex_total.count - lexed_before, parse_total)
+      // lexer's count over the same text.  The text and both passes'
+      // scratch live in one domain, so the stage holds one file at a
+      // time.
+      resource memory source =>
+        let src = read_file(sources.get(si))
+        let lexed = closure_lex_source(name, src, lex_total)
+        parse_total = closure_parse_source(name, src, lexed.count - lex_total.count, parse_total)
+        lex_total = lexed
       si = si + to_i64(1)
     cols = cols + closure_count_column(name, "lex", lex_total) + closure_count_column(name, "parse", parse_total)
   if stage == "typecheck":
@@ -362,25 +363,20 @@ fn closure_probe_sources(name: string, sources: Vector<string>, stage: string): 
   if stage == "mir":
     // MIR lowers the program the checker typed, prelude included, from
     // HIR it lowers itself, and its list begins with that HIR's
-    // diagnostics.  The baseline is therefore the list after a HIR
-    // lowering of the same program, so the column counts MIR's own.
-    // Only the count leaves that lowering's domain, so MIR's peak holds
-    // none of it.
+    // diagnostics.  MIR says where its own begin, so the column counts
+    // those alone.
     let checked: ProbedProgram = closure_program_checked(name, sources, false)
-    let carried_into_mir: i64 = 0
-    resource memory hir =>
-      carried_into_mir = hir::program_run_hir(checked.program).diags.length()
-    let pm: mir::ProgramMir = mir::ProgramMir(checked.program, mir::mir_result_empty())
+    let pm: mir::ProgramMir = mir::program_mir_empty(checked.program)
     resource memory mir =>
       pm = mir::program_run_mir(checked.program)
-    closure_report_file_diags(name, "mir", pm.program.diags, carried_into_mir, to_i64(50), sources)
-    cols = cols + closure_stage_file_column(name, "mir", pm.program.diags, carried_into_mir, sources)
+    closure_report_file_diags(name, "mir", pm.program.diags, pm.own_diags_from, to_i64(50), sources)
+    cols = cols + closure_stage_file_column(name, "mir", pm.program.diags, pm.own_diags_from, sources)
   if stage == "mono":
     // Monomorphization over the whole program, prelude included: what it
     // could not make concrete (its diagnostics are the program's, not one
     // file's).
     let checked: ProbedProgram = closure_program_checked(name, sources, false)
-    let pm: mir::ProgramMir = mir::ProgramMir(checked.program, mir::mir_result_empty())
+    let pm: mir::ProgramMir = mir::program_mir_empty(checked.program)
     resource memory mir =>
       pm = mir::program_run_mir(checked.program)
     let carried_into_mono: i64 = pm.mir.diags.length()
@@ -394,7 +390,7 @@ fn closure_probe_sources(name: string, sources: Vector<string>, stage: string): 
     // reports beyond what MIR and monomorphization carried in, and the
     // module written beside the probe for the audit to link and run.
     let checked: ProbedProgram = closure_program_checked(name, sources, false)
-    let pm: mir::ProgramMir = mir::ProgramMir(checked.program, mir::mir_result_empty())
+    let pm: mir::ProgramMir = mir::program_mir_empty(checked.program)
     resource memory mir =>
       pm = mir::program_run_mir(checked.program)
     let pc: mir::ProgramConcrete = mir::ProgramConcrete(pm.program, pm.mir)
@@ -482,14 +478,13 @@ fn closure_probe_prelude(): string
     let lowered: DiagTally = closure_tally_by_path(p.diags, carried_into_hir, path)
     eprint("probe: prelude hir\t" + path + "\t" + i64_to_string(lowered.count) + "\t" + lowered.first)
     i = i + to_i64(1)
-  let carried_into_mir: i64 = p.diags.length()
-  let pm: mir::ProgramMir = mir::ProgramMir(checked, mir::mir_result_empty())
+  let pm: mir::ProgramMir = mir::program_mir_empty(checked)
   resource memory mir =>
     pm = mir::program_run_mir(checked)
   i = to_i64(0)
   while i < inputs.length():
     let path: string = inputs.get(i).path
-    let mir_added: DiagTally = closure_tally_by_path(pm.program.diags, carried_into_mir, path)
+    let mir_added: DiagTally = closure_tally_by_path(pm.program.diags, pm.own_diags_from, path)
     eprint("probe: prelude mir\t" + path + "\t" + i64_to_string(mir_added.count) + "\t" + mir_added.first)
     i = i + to_i64(1)
   return "prelude\tfiles=" + i64_to_string(inputs.length()) + "\n"
