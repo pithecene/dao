@@ -216,8 +216,13 @@ timed_probe() {
 STAGES="parse typecheck hir mir mono llvm"
 if [ "$REPORT_ONLY" -eq 0 ]; then
 # The host prints the path of the program that it built, on its last line.
-PROBE_BIN="$(bash bootstrap/bounded.sh "$DAOC" build $LARGEST_SOURCES | tail -1)"
-[ -x "$PROBE_BIN" ] || { echo "audit: building the llvm suite failed"; exit 1; }
+# Its status is read before that line: a build that the bound ended, or
+# that failed after it named a program, must not hand the audit a program
+# from an earlier build.
+bash bootstrap/bounded.sh "$DAOC" build $LARGEST_SOURCES > "$AUDIT_OUT/probe-build.out" \
+  || { echo "audit: building the llvm suite failed with status $? (see $AUDIT_OUT/probe-build.out)"; exit 1; }
+PROBE_BIN="$(tail -1 "$AUDIT_OUT/probe-build.out")"
+[ -x "$PROBE_BIN" ] || { echo "audit: the llvm suite's build named no program that can run, but '$PROBE_BIN'"; exit 1; }
 # A run replaces the last one's records as a whole: the matrix and the
 # host record go first, so an interrupted run leaves nothing to report.
 rm -f "$OUT/closure.txt" "$AUDIT_OUT/closure.merged" "$AUDIT_OUT/closure.txt" "$AUDIT_OUT/host.txt"
