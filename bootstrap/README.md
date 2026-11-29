@@ -431,10 +431,9 @@ probe. The probe remains as a historical artifact.
 
 - Tier B expansion (generics, concepts, extend, mode/resource)
 - Diagnostic formatting integration
-- Test `bounded.sh` and the bounds of `audit_closure.sh` under CTest, as
-  `program_sources_test.sh` tests the manifest reader.  No suite runs
-  either with a bound that it must refuse, and the audit writes its
-  report into the repository, so a maintainer checks both by hand.
+- Decide what `bounded.sh` owes a caller that exports `SHELLOPTS`.  The
+  script turns `errexit` off for itself, which takes the option out of
+  the exported value before the command starts.
 - Give the closure probe the count of diagnostics that MIR's own HIR
   lowering reports.  `program_run_mir` lowers HIR itself and exposes no
   such count, so the probe's `mir` stage lowers HIR once more to find

@@ -27,6 +27,11 @@ add_subdirectory(tools/playground)
 add_test(NAME bootstrap_program_sources_test
   COMMAND bash ${CMAKE_SOURCE_DIR}/bootstrap/program_sources_test.sh ${CMAKE_SOURCE_DIR})
 
+# The bound on a command's time and the closure audit's bounds
+# (bootstrap/bounds_test.sh).
+add_test(NAME bootstrap_bounds_test
+  COMMAND bash ${CMAKE_SOURCE_DIR}/bootstrap/bounds_test.sh ${CMAKE_SOURCE_DIR})
+
 install(TARGETS daoc
   RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
 )
