@@ -15,8 +15,10 @@ set -u
 ROOT="$(CDPATH= cd "$1" && pwd)" || { echo "FAIL: no repository root at '$1'"; exit 1; }
 BOUNDED="$ROOT/bootstrap/bounded.sh"
 # The scratch directory is absolute too: a relative TMPDIR gives a
-# relative one, which the cases that change directory would lose.
+# relative one, which the cases that change directory would lose.  The
+# scripts under test take their own temporary directories inside it.
 WORK="$(mktemp -d)" && WORK="$(CDPATH= cd "$WORK" && pwd)" || { echo "FAIL: no scratch directory"; exit 1; }
+export TMPDIR="$WORK"
 trap 'rm -rf "$WORK"' EXIT
 failures=0
 
