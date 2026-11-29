@@ -9,6 +9,7 @@ import bootstrap::typecheck
 import bootstrap::hir
 import bootstrap::mir
 import bootstrap::llvm
+import bootstrap::driver
 
 // Standalone test runner for `bootstrap::llvm` (`module bootstrap::llvm::tests`).
 
@@ -24,24 +25,9 @@ fn lower_to_mir_backend_input(src: string): llvm::MirBackendInput
   let wrapped: string = base::wrap_test_module(src)
   let inputs: Vector<graph::SourceInput> = Vector<graph::SourceInput>::new()
   inputs = inputs.push(graph::SourceInput("test.dao", wrapped, false))
-  let pg: graph::ProgramGraph = graph::program_graph_empty()
-  resource memory graph =>
-    pg = graph::build_program(inputs)
-  let p: resolver::Program = resolver::program_from_graph(pg)
-  // Each stage in its own domain: its scratch is reclaimed at the exit and the result is copied out.
-  resource memory resolve =>
-    p = resolver::program_run_resolve(p)
-  let pt: typecheck::ProgramTyped = typecheck::ProgramTyped(p, typecheck::registry_new(p.resolve.symbols, p.module_graph.modules))
-  resource memory typecheck =>
-    pt = typecheck::program_check(p)
-  let pm: mir::ProgramMir = mir::ProgramMir(pt.program, mir::mir_result_empty())
-  resource memory mir =>
-    pm = mir::program_run_mir(pt.program)
   // Concrete before the backend sees it: every call of a generic
   // function names its specialization.
-  let pc: mir::ProgramConcrete = mir::ProgramConcrete(pm.program, pm.mir)
-  resource memory mono =>
-    pc = mir::program_monomorphize(pt, pm)
+  let pc = driver::program_concrete_from_inputs(inputs)
   let r: mir::MirResult = pc.mir
   let sf: graph::SourceFile = resolver::program_file_of_module(pc.program, to_i64(0))
   let po: parser::ParseOutput = sf.parse_output
@@ -50,23 +36,7 @@ fn lower_to_mir_backend_input(src: string): llvm::MirBackendInput
 // A whole program to LLVM text: every module, checked, lowered to MIR,
 // made concrete and lowered by the backend.
 fn lower_program_to_llvm_text(inputs: Vector<graph::SourceInput>): llvm::LlvmTextResult
-  let pg: graph::ProgramGraph = graph::program_graph_empty()
-  resource memory graph =>
-    pg = graph::build_program(inputs)
-  let p: resolver::Program = resolver::program_from_graph(pg)
-  resource memory resolve =>
-    p = resolver::program_run_resolve(p)
-  let pt: typecheck::ProgramTyped = typecheck::ProgramTyped(p, typecheck::registry_new(p.resolve.symbols, p.module_graph.modules))
-  resource memory typecheck =>
-    pt = typecheck::program_check(p)
-  let pm: mir::ProgramMir = mir::ProgramMir(pt.program, mir::mir_result_empty())
-  resource memory mir =>
-    pm = mir::program_run_mir(pt.program)
-  let pc: mir::ProgramConcrete = mir::ProgramConcrete(pm.program, pm.mir)
-  resource memory mono =>
-    pc = mir::program_monomorphize(pt, pm)
-  let input: llvm::MirBackendInput = llvm::MirBackendInput(pc.mir, pc.program.resolve.symbols, pc.program.typecheck.types, pc.program.typecheck.type_info, llvm::BackendSource(Vector<lexer::Token>::new(), "", pc.program.module_graph))
-  return llvm::lower_mir_to_llvm_text(input)
+  return llvm::lower_mir_to_llvm_text(llvm::program_backend_input(driver::program_concrete_from_inputs(inputs)))
 
 fn lower_source_to_llvm_text(src: string): llvm::LlvmTextResult
   let input: llvm::MirBackendInput = lower_to_mir_backend_input(src)
@@ -433,7 +403,7 @@ fn closure_probe_sources(name: string, sources: Vector<string>, stage: string): 
     let carried_into_llvm: i64 = pc.mir.diags.length()
     let ll: llvm::LlvmTextResult = llvm::llvm_text_result_empty()
     resource memory llvm =>
-      ll = llvm::lower_mir_to_llvm_text(llvm::MirBackendInput(pc.mir, pc.program.resolve.symbols, pc.program.typecheck.types, pc.program.typecheck.type_info, llvm::BackendSource(Vector<lexer::Token>::new(), "", pc.program.module_graph)))
+      ll = llvm::lower_mir_to_llvm_text(llvm::program_backend_input(pc))
     closure_report_diags_from(name, "llvm", ll.diags, carried_into_llvm, to_i64(50))
     cols = cols + closure_stage_column(name, "llvm", ll.diags, carried_into_llvm)
     if ll.ok:

@@ -21,9 +21,11 @@ recursive-descent parsing live in `bootstrap/parser/impl.dao`
 `bootstrap/typecheck/impl.dao` (`module bootstrap::typecheck`).  HIR
 lowering lives in `bootstrap/hir/impl.dao` (`module bootstrap::hir`), and MIR
 lowering lives in `bootstrap/mir/impl.dao` (`module bootstrap::mir`).  The
-LLVM backend lives in `bootstrap/llvm/impl.dao` (`module bootstrap::llvm`),
-and the program pipeline lives in `bootstrap/driver/impl.dao`
-(`module bootstrap::driver`).
+LLVM backend lives in `bootstrap/llvm/impl.dao` (`module bootstrap::llvm`).
+The driver lives in `bootstrap/driver/impl.dao` (`module bootstrap::driver`)
+and runs a program from its sources to an LLVM module.  Its function
+`program_concrete_from_inputs` wires the phases from sources to concrete
+MIR, and the backend's tests call the same function.
 
 ## Building
 

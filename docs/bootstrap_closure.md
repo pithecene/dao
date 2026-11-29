@@ -10,45 +10,45 @@ A construct absent here is not a bootstrap blocker whatever its Tier B status.
 
 | Construct | Count |
 |---|---|
-| `Identifier` | 42284 |
-| `CallExpr` | 16590 |
-| `Callee` | 16590 |
-| `Args` | 14568 |
-| `FieldExpr` | 13265 |
-| `BinaryExpr` | 8248 |
-| `IntLiteral` | 5789 |
-| `StringLiteral` | 5751 |
-| `LetStatement` | 5599 |
-| `Value` | 4719 |
-| `Target` | 4719 |
-| `Assignment` | 4719 |
-| `Condition` | 4063 |
-| `QualifiedName` | 3636 |
-| `Then` | 3378 |
-| `IfStatement` | 3378 |
-| `ReturnStatement` | 2867 |
-| `Param` | 2253 |
-| `BoolLiteral` | 1521 |
-| `Pattern` | 1246 |
-| `Arm` | 1246 |
-| `ReturnType` | 906 |
-| `FunctionDecl` | 906 |
+| `Identifier` | 42477 |
+| `CallExpr` | 16685 |
+| `Callee` | 16685 |
+| `Args` | 14658 |
+| `FieldExpr` | 13283 |
+| `BinaryExpr` | 8337 |
+| `IntLiteral` | 5824 |
+| `StringLiteral` | 5802 |
+| `LetStatement` | 5622 |
+| `Value` | 4731 |
+| `Target` | 4731 |
+| `Assignment` | 4731 |
+| `Condition` | 4093 |
+| `QualifiedName` | 3654 |
+| `Then` | 3404 |
+| `IfStatement` | 3404 |
+| `ReturnStatement` | 2893 |
+| `Param` | 2261 |
+| `BoolLiteral` | 1527 |
+| `Pattern` | 1252 |
+| `Arm` | 1252 |
+| `ReturnType` | 913 |
+| `FunctionDecl` | 913 |
 | `ExpressionStatement` | 906 |
-| `WhileStatement` | 685 |
-| `TypeArgs` | 641 |
-| `Else` | 613 |
+| `WhileStatement` | 689 |
+| `TypeArgs` | 644 |
+| `Else` | 615 |
 | `UnaryExpr` | 562 |
-| `Field` | 509 |
-| `Scrutinee` | 469 |
-| `MatchStatement` | 469 |
+| `Field` | 518 |
+| `Scrutinee` | 472 |
+| `MatchStatement` | 472 |
 | `Variant` | 246 |
-| `ClassDecl` | 150 |
-| `Import` | 71 |
-| `ResourceBlock` | 38 |
-| `Module` | 18 |
-| `File` | 18 |
+| `ClassDecl` | 154 |
+| `Import` | 77 |
+| `ResourceBlock` | 33 |
+| `Module` | 19 |
+| `File` | 19 |
 | `ExprBody` | 12 |
-| `BreakStatement` | 8 |
+| `BreakStatement` | 9 |
 | `EnumDecl` | 6 |
 | `EnumClassDecl` | 4 |
 
@@ -75,8 +75,8 @@ the bootstrap must compile for itself.
 | `core::string` | 18 | 18 | `trim_start` ×1, `trim_end` ×1, `trim` ×1, `substring` ×1, `str_compare` ×1, `starts_with` ×1, `split` ×1, `parse_i64` ×1, `parse_i32` ×1, `lines` ×1, `length` ×1, `is_ascii_space` ×1, `index_of_from` ×1, `index_of` ×1, `ends_with` ×1, `copy_out_string` ×1, `concat` ×1, `char_at` ×1 |
 | `core::text` | 13 | 13 | `repeat` ×1, `join` ×1, `Builder.with_capacity` ×1, `Builder.to_string` ×1, `Builder.push_line` ×1, `Builder.push_i64` ×1, `Builder.push_i32` ×1, `Builder.push_char` ×1, `Builder.push_bool` ×1, `Builder.push` ×1, `Builder.new` ×1, `Builder.length` ×1, `Builder.is_empty` ×1 |
 | `core::to_string` | 5 | 5 | `i64_to_string` ×1, `i32_to_string` ×1, `f64_to_string` ×1, `f32_to_string` ×1, `bool_to_string` ×1 |
-| `core::vector` | 15 | 227 | `Vector.refreshed` ×26, `Vector.push` ×26, `Vector.new` ×26, `Vector.get` ×26, `vec_log_values_new` ×26, `vec_fresh` ×26, `Vector.length` ×25, `Vector.copy_out` ×21, `Vector.set` ×10, `Vector.log_overwrite` ×10, `Vector.with_capacity` ×1, `Vector.snapshot` ×1, `vec_track_new` ×1, `vec_track_at` ×1, `vec_log_head_new` ×1 |
-| `intrinsic (inlined by the host)` | 2 | 112 | `size_of` ×56, `align_of` ×56 |
+| `core::vector` | 15 | 234 | `Vector.refreshed` ×27, `Vector.push` ×27, `Vector.new` ×27, `Vector.get` ×27, `vec_log_values_new` ×27, `vec_fresh` ×27, `Vector.length` ×26, `Vector.copy_out` ×21, `Vector.set` ×10, `Vector.log_overwrite` ×10, `Vector.with_capacity` ×1, `Vector.snapshot` ×1, `vec_track_new` ×1, `vec_track_at` ×1, `vec_log_head_new` ×1 |
+| `intrinsic (inlined by the host)` | 2 | 116 | `size_of` ×58, `align_of` ×58 |
 
 The intrinsic family is counted from the MIR (distinct specializations
 of each), since the host lowers every specialization inline and emits no
@@ -98,14 +98,14 @@ it died and why.
 
 | Program | Peak MiB | Seconds | lex | parse | resolve | typecheck | hir | mir | mono | llvm | runs | First blocking diagnostic |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
-| lexer | 65 | 0.33 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 126 / 126 passed | — |
-| parser | 96 | 3.92 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 90 / 90 passed | — |
-| graph | 95 | 0.81 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 12 / 12 passed | — |
-| resolver | 134 | 4.37 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 66 / 66 passed | — |
-| typecheck | 443 | 3.52 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 400 / 400 passed | — |
-| hir | 512 | 1.43 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 50 / 50 tests passed | — |
-| mir | 558 | 2.11 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 61 / 61 tests passed | — |
-| llvm | 627 | 2.33 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 66 / 66 tests passed | — |
+| lexer | 62 | 0.52 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 126 / 126 passed | — |
+| parser | 95 | 0.56 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 90 / 90 passed | — |
+| graph | 93 | 0.61 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 12 / 12 passed | — |
+| resolver | 140 | 1.08 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 66 / 66 passed | — |
+| typecheck | 528 | 2.98 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 400 / 400 passed | — |
+| hir | 523 | 1.91 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 50 / 50 tests passed | — |
+| mir | 558 | 2.15 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 61 / 61 tests passed | — |
+| llvm | 626 | 2.30 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 66 / 66 tests passed | — |
 
 ### What each stage rejects
 
@@ -176,7 +176,7 @@ next.  Sites per program against the parse column above:
 | typecheck | 313 | 0 | 0 |
 | hir | 272 | 4 | 0 |
 | mir | 431 | 8 | 0 |
-| llvm | 514 | 38 | 0 |
+| llvm | 517 | 33 | 0 |
 
 ### Closure surfaces: compiler implementation vs test harness
 
@@ -194,7 +194,7 @@ or reporting), not by the compiler the Stage-2 crossing runs.
 |---|---:|---:|
 | `to_i64` | 1808 | 210 |
 | `print` | 0 | 911 |
-| `new` | 491 | 171 |
+| `new` | 491 | 169 |
 | `i64_to_string` | 271 | 302 |
 | `substring` | 41 | 11 |
 | `length` | 23 | 16 |
@@ -218,7 +218,7 @@ or reporting), not by the compiler the Stage-2 crossing runs.
 | `lines` | 0 | 1 |
 | `parse_i64` | 0 | 1 |
 | `args` | 1 | 0 |
-| **Total** | **2714** | **1778** |
+| **Total** | **2714** | **1776** |
 
 ## 4. Reading the matrix
 

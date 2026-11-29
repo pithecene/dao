@@ -177,6 +177,12 @@ class BackendSource:
   src: string
   module_graph: graph::ProgramGraph
 
+// The backend's input for a whole concrete program.  The backend takes
+// each module's tokens and text from the program's graph, so the
+// single-module buffers stay empty.
+fn program_backend_input(pc: mir::ProgramConcrete): MirBackendInput
+  return MirBackendInput(pc.mir, pc.program.resolve.symbols, pc.program.typecheck.types, pc.program.typecheck.type_info, BackendSource(Vector<lexer::Token>::new(), "", pc.program.module_graph))
+
 // =========================================================================
 // Section 82: Type lowering (MIR type_idx → LlType → textual form)
 // =========================================================================
