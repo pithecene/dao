@@ -43,6 +43,12 @@ PROGRAMS="lexer parser graph resolver typecheck hir mir llvm"
 # anything.
 LIMIT_KB="${AUDIT_MEMORY_KB:-6291456}"   # 6 GiB
 LIMIT_S="${AUDIT_SECONDS:-600}"
+# The host compiler runs under the caller's BOOTSTRAP_SECONDS, in a
+# report of an earlier run as well.  bounded.sh owns the rule for a bound
+# in seconds, so it judges this one on a command that does nothing.  Its
+# own line says whether it refused the value or could not set a bound.
+refusal="$(bash bootstrap/bounded.sh true 2>&1)" \
+  || { echo "audit: BOOTSTRAP_SECONDS sets no bound on a host compiler run: $refusal"; exit 1; }
 # A fresh run alone sets and records its bounds: a report of an earlier
 # run reads the ones that held for it.
 if [ "$REPORT_ONLY" -eq 0 ]; then
@@ -55,9 +61,7 @@ if [ "$REPORT_ONLY" -eq 0 ]; then
   esac
   LIMIT_KB="$((10#$LIMIT_KB))"
   [ "$LIMIT_KB" -gt 0 ] || { echo "audit: AUDIT_MEMORY_KB must be a positive whole number of KiB, got zero"; exit 1; }
-  # bounded.sh owns the rule for a bound in seconds, so it judges this
-  # one on a command that does nothing.  Its own line says whether it
-  # refused the value or could not set a bound at all.
+  # bounded.sh judges the probes' bound in the same way.
   refusal="$(BOOTSTRAP_SECONDS="$LIMIT_S" bash bootstrap/bounded.sh true 2>&1)" \
     || { echo "audit: AUDIT_SECONDS='$LIMIT_S' sets no bound on a probe's time: $refusal"; exit 1; }
   # The ceiling as the run's record states it: the KiB that were applied,

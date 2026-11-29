@@ -8,7 +8,7 @@
 # The test reads each status and each output itself, so a shell option
 # that the environment carries can neither end it at a status that it
 # expects nor add a trace to an output.
-set +ex
+set +exv
 set -u
 # The scripts run from other directories, so the root is absolute.  With
 # CDPATH set, `cd` would print the directory as well.
@@ -126,7 +126,7 @@ tree_at_start="$(tree_state)"
 # audit_output <variable=value ...>: the audit's output and status in the
 # scratch tree under those bounds alone, whatever the environment holds.
 audit_output() {
-  ( cd "$TREE" && env -u AUDIT_MEMORY_KB -u AUDIT_SECONDS "$@" bash bootstrap/audit_closure.sh build 2>&1 )
+  ( cd "$TREE" && env -u AUDIT_MEMORY_KB -u AUDIT_SECONDS -u BOOTSTRAP_SECONDS "$@" bash bootstrap/audit_closure.sh build 2>&1 )
 }
 
 # audit_refuses <case> <reason> <variable=value ...>: the audit ends with
@@ -152,6 +152,15 @@ audit_refuses memory_sixteen_digits "$memory_refused" AUDIT_MEMORY_KB=1000000000
 audit_refuses seconds_zero "$seconds_refused" AUDIT_SECONDS=0
 audit_refuses seconds_word "$seconds_refused" AUDIT_SECONDS=soon
 audit_refuses seconds_over_a_day "$seconds_refused" AUDIT_SECONDS=86401
+# The host compiler's bound is the caller's BOOTSTRAP_SECONDS, which the
+# audit judges before its inventory, in a report of an earlier run too.
+audit_refuses host_seconds_zero "$seconds_refused" BOOTSTRAP_SECONDS=0
+host_report="$(cd "$TREE" && env BOOTSTRAP_SECONDS=0 bash bootstrap/audit_closure.sh --report-only build 2>&1)"
+case "$host_report" in
+  "audit: BOOTSTRAP_SECONDS"*) ;;
+  *) fail "host_seconds_zero_report: expected a refusal of BOOTSTRAP_SECONDS, got '$host_report'" ;;
+esac
+[ "$(tree_state)" = "$tree_at_start" ] || fail "host_seconds_zero_report: the audit changed its tree"
 # A bound that bounded.sh accepts and cannot set is reported with its
 # cause, not as a refused value.
 audit_refuses no_bound_set "no temporary directory for the bound's state" AUDIT_SECONDS=600 "PATH=$WORK/no_mktemp:$PATH"
