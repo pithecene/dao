@@ -37,6 +37,44 @@ AUDIT_OUT="$BUILD_DIR/bootstrap_audit"   # this run's records: per-stage logs, t
 DOC="docs/bootstrap_closure.md"
 PROGRAMS="lexer parser graph resolver typecheck hir mir llvm"
 
+# Each probe is bounded (virtual memory and wall time) so a runaway
+# bootstrap run is recorded as such instead of exhausting the machine.
+# A bound that cannot hold is refused here, before the audit writes
+# anything.
+LIMIT_KB="${AUDIT_MEMORY_KB:-6291456}"   # 6 GiB
+LIMIT_S="${AUDIT_SECONDS:-600}"
+# A fresh run alone sets and records its bounds: a report of an earlier
+# run reads the ones that held for it.
+if [ "$REPORT_ONLY" -eq 0 ]; then
+  # The ceiling is a positive count of KiB, with or without leading
+  # zeroes: any other value, `unlimited` among them, would be recorded
+  # as a bound that never held.  At most 15 digits, so the arithmetic
+  # below keeps the value that was asked for.
+  case "$LIMIT_KB" in
+    ''|*[!0-9]*|????????????????*) echo "audit: AUDIT_MEMORY_KB must be a positive whole number of KiB of at most 15 digits, got '$LIMIT_KB'"; exit 1 ;;
+  esac
+  LIMIT_KB="$((10#$LIMIT_KB))"
+  [ "$LIMIT_KB" -gt 0 ] || { echo "audit: AUDIT_MEMORY_KB must be a positive whole number of KiB, got zero"; exit 1; }
+  # bounded.sh owns the rule for a bound in seconds, so it judges this
+  # one on a command that does nothing.
+  BOOTSTRAP_SECONDS="$LIMIT_S" bash bootstrap/bounded.sh true 2> /dev/null \
+    || { echo "audit: AUDIT_SECONDS must be a whole number of seconds from 1 to 86400, got '$LIMIT_S'"; exit 1; }
+  # The ceiling as the run's record states it: the KiB that were applied,
+  # and the same in GiB without rounding to a whole one.
+  LIMIT_TEXT="$(awk -v kb="$LIMIT_KB" 'BEGIN { printf "%g GiB (%d KiB)", kb / 1048576, kb }')"
+  # Darwin has no virtual-memory limit to set, so a probe there is bounded
+  # in time alone, and the document says which bound held.
+  if ( ulimit -v "$LIMIT_KB" ) > /dev/null 2>&1; then
+    MEMORY_BOUND="memory bound $LIMIT_TEXT"
+    BOUNDS="bounded to $LIMIT_TEXT of virtual memory and ${LIMIT_S} s"
+  elif [ "$(uname -s)" = "Darwin" ]; then
+    MEMORY_BOUND="no memory bound on Darwin"
+    BOUNDS="bounded to ${LIMIT_S} s, with no memory bound on Darwin"
+  else
+    echo "audit: ulimit -v $LIMIT_KB failed on $(uname -s)"; exit 1
+  fi
+fi
+
 mkdir -p "$OUT" "$AUDIT_OUT"
 # The prelude the program pipeline runs with: every module under
 # stdlib/core/ and stdlib/io/ in path order (CONTRACT_MODULE_SYSTEM.md
@@ -139,37 +177,6 @@ fi
 #    gets a line naming the stage it died in and the panic message.
 #    Stages run in pipeline order and stop at the first that dies: every
 #    later one would die the same way.
-# Each probe is bounded (virtual memory and wall time) so a runaway
-# bootstrap run is recorded as such instead of exhausting the machine.
-LIMIT_KB="${AUDIT_MEMORY_KB:-6291456}"   # 6 GiB
-LIMIT_S="${AUDIT_SECONDS:-600}"
-# A fresh run alone sets and records its bounds: a report of an earlier
-# run reads the ones that held for it.
-if [ "$REPORT_ONLY" -eq 0 ]; then
-  # The ceiling is a positive count of KiB, with or without leading
-  # zeroes: any other value, `unlimited` among them, would be recorded
-  # as a bound that never held.  At most 15 digits, so the arithmetic
-  # below keeps the value that was asked for.
-  case "$LIMIT_KB" in
-    ''|*[!0-9]*|????????????????*) echo "audit: AUDIT_MEMORY_KB must be a positive whole number of KiB of at most 15 digits, got '$LIMIT_KB'"; exit 1 ;;
-  esac
-  LIMIT_KB="$((10#$LIMIT_KB))"
-  [ "$LIMIT_KB" -gt 0 ] || { echo "audit: AUDIT_MEMORY_KB must be a positive whole number of KiB, got zero"; exit 1; }
-  # The ceiling as the run's record states it: the KiB that were applied,
-  # and the same in GiB without rounding to a whole one.
-  LIMIT_TEXT="$(awk -v kb="$LIMIT_KB" 'BEGIN { printf "%g GiB (%d KiB)", kb / 1048576, kb }')"
-  # Darwin has no virtual-memory limit to set, so a probe there is bounded
-  # in time alone, and the document says which bound held.
-  if ( ulimit -v "$LIMIT_KB" ) > /dev/null 2>&1; then
-    MEMORY_BOUND="memory bound $LIMIT_TEXT"
-    BOUNDS="bounded to $LIMIT_TEXT of virtual memory and ${LIMIT_S} s"
-  elif [ "$(uname -s)" = "Darwin" ]; then
-    MEMORY_BOUND="no memory bound on Darwin"
-    BOUNDS="bounded to ${LIMIT_S} s, with no memory bound on Darwin"
-  else
-    echo "audit: ulimit -v $LIMIT_KB failed on $(uname -s)"; exit 1
-  fi
-fi
 # One probe under both bounds.  bounded.sh ends a probe that outlasts
 # LIMIT_S with status 124, and needs no `timeout` program.
 bounded_probe() {
