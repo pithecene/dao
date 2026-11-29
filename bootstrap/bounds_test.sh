@@ -55,37 +55,51 @@ refuses over_a_day 86401
 refuses six_digits 100000
 
 # A command that outlasts the bound ends with status 124, and the program
-# that it started ends with it.  The command writes that program's process
-# number, so the test asks the system about that one program.
+# that it started ends with it.  That program adds a line to a file five
+# times a second, so the file stops growing once it has ended.  A process
+# number would not say so: an ended program keeps its number until it is
+# reaped.
 cat > "$WORK/outlasts.sh" <<'EOF'
-sleep 300 &
-echo "$!" > "$1"
+bash -c 'while :; do echo beat >> "$1"; sleep 0.2; done' beats "$1" &
 wait
 EOF
-ends outlasts 124 1 bash "$WORK/outlasts.sh" "$WORK/started_pid"
-if started_pid="$(cat "$WORK/started_pid" 2> /dev/null)" && [ -n "$started_pid" ]; then
-  if kill -0 "$started_pid" 2> /dev/null; then
-    fail "outlasts: the program that the command started is still running"
-    kill -KILL "$started_pid" 2> /dev/null
-  fi
+ends outlasts 124 2 bash "$WORK/outlasts.sh" "$WORK/beats"
+if [ -s "$WORK/beats" ]; then
+  beats_at_end="$(wc -l < "$WORK/beats")"
+  sleep 1
+  [ "$(wc -l < "$WORK/beats")" -eq "$beats_at_end" ] || fail "outlasts: the program that the command started is still running"
 else
-  fail "outlasts: the command did not record the program that it started"
+  fail "outlasts: the program that the command started never ran"
 fi
 
+# The audit runs in a tree of its own that holds its scripts and the
+# manifests alone, so no case can write into the repository.  The tree
+# holds no source, so an audit that accepts its bounds stops at the
+# first source that a manifest lists.
+TREE="$WORK/tree"
+mkdir -p "$TREE/bootstrap" || { echo "FAIL: no scratch tree for the audit"; exit 1; }
+cp "$ROOT/bootstrap/audit_closure.sh" "$ROOT/bootstrap/bounded.sh" "$ROOT/bootstrap/program_sources.sh" "$TREE/bootstrap/" \
+  && cp -R "$ROOT/bootstrap/programs" "$TREE/bootstrap/programs" \
+  || { echo "FAIL: could not copy the audit into its scratch tree"; exit 1; }
+tree_at_start="$(cd "$TREE" && find . | LC_ALL=C sort)"
+
+# audit_output <variable=value ...>: the audit's output and status in the
+# scratch tree under those bounds alone, whatever the environment holds.
+audit_output() {
+  ( cd "$TREE" && env -u AUDIT_MEMORY_KB -u AUDIT_SECONDS "$@" bash bootstrap/audit_closure.sh build 2>&1 )
+}
+
 # audit_refuses <case> <variable> <value>: the audit refuses the bound
-# with status 1 and a line that names the variable, and leaves its build
-# directory as it found it.  The directory holds no compiler, so an audit
-# that accepted the bound would fail on another line.
+# with status 1 and a line that names the variable, and writes nothing.
 audit_refuses() {
   local name="$1" variable="$2" value="$3" got got_status
-  mkdir "$WORK/$name" || { fail "$name: no build directory"; return; }
-  got="$(cd "$ROOT" && env "$variable=$value" bash bootstrap/audit_closure.sh "$WORK/$name" 2>&1)"; got_status=$?
+  got="$(audit_output "$variable=$value")"; got_status=$?
   [ "$got_status" -eq 1 ] || fail "$name: expected status 1, got $got_status"
   case "$got" in
-    "audit: $variable must be "*) ;;
+    "audit: $variable"*) ;;
     *) fail "$name: expected a refusal of $variable, got '$got'" ;;
   esac
-  [ -z "$(ls -A "$WORK/$name")" ] || fail "$name: the audit wrote into its build directory"
+  [ "$(cd "$TREE" && find . | LC_ALL=C sort)" = "$tree_at_start" ] || fail "$name: the audit wrote into its tree"
 }
 
 audit_refuses memory_word AUDIT_MEMORY_KB unlimited
@@ -95,6 +109,24 @@ audit_refuses memory_sixteen_digits AUDIT_MEMORY_KB 1000000000000000
 audit_refuses seconds_zero AUDIT_SECONDS 0
 audit_refuses seconds_word AUDIT_SECONDS soon
 audit_refuses seconds_over_a_day AUDIT_SECONDS 86401
+
+# audit_accepts <case> [<variable=value>]: the audit goes past its bounds
+# to its inventory, where the tree's missing sources stop it.
+audit_accepts() {
+  local name="$1" got
+  shift
+  got="$(audit_output "$@")"
+  case "$got" in
+    *"audit: a manifest lists "*", which is no file") ;;
+    *) fail "$name: expected the audit to reach its inventory, got '$got'" ;;
+  esac
+  rm -rf "$TREE/build" "$TREE/bootstrap/llvm"
+}
+
+audit_accepts default_bounds
+audit_accepts least_seconds AUDIT_SECONDS=1
+audit_accepts most_seconds AUDIT_SECONDS=86400
+audit_accepts memory_leading_zeroes AUDIT_MEMORY_KB=06291456
 
 if [ "$failures" -ne 0 ]; then
   echo "$failures failure(s)"

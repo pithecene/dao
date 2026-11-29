@@ -56,9 +56,10 @@ if [ "$REPORT_ONLY" -eq 0 ]; then
   LIMIT_KB="$((10#$LIMIT_KB))"
   [ "$LIMIT_KB" -gt 0 ] || { echo "audit: AUDIT_MEMORY_KB must be a positive whole number of KiB, got zero"; exit 1; }
   # bounded.sh owns the rule for a bound in seconds, so it judges this
-  # one on a command that does nothing.
-  BOOTSTRAP_SECONDS="$LIMIT_S" bash bootstrap/bounded.sh true 2> /dev/null \
-    || { echo "audit: AUDIT_SECONDS must be a whole number of seconds from 1 to 86400, got '$LIMIT_S'"; exit 1; }
+  # one on a command that does nothing.  Its own line says whether it
+  # refused the value or could not set a bound at all.
+  refusal="$(BOOTSTRAP_SECONDS="$LIMIT_S" bash bootstrap/bounded.sh true 2>&1)" \
+    || { echo "audit: AUDIT_SECONDS='$LIMIT_S' sets no bound on a probe's time: $refusal"; exit 1; }
   # The ceiling as the run's record states it: the KiB that were applied,
   # and the same in GiB without rounding to a whole one.
   LIMIT_TEXT="$(awk -v kb="$LIMIT_KB" 'BEGIN { printf "%g GiB (%d KiB)", kb / 1048576, kb }')"
