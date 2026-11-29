@@ -156,6 +156,16 @@ Self-hosting compiler subsystems written in Dao.
 - `bounded.sh` — runs one command under a wall-clock bound
   (`BOOTSTRAP_SECONDS`, 600 by default) and exits 124 when the command
   outlasts it; `task bootstrap-test` runs each `daoc build` under it
+- `programs/` — one source manifest per bootstrap program
+  (`<program>.manifest`, `source <path>` lines with the entry source
+  first), read by `task bootstrap-test`, `stage2.sh`,
+  `audit_closure.sh`, and the closure probe in `llvm/tests.dao`
+- `program_sources.sh` — prints one program's sources from its manifest,
+  and refuses a manifest that is missing, empty, or holds any other
+  line; the shell consumers of `programs/` read through it
+- `program_sources_test.sh` — runs that reader over manifests that it must
+  accept and ones that it must refuse; CTest runs it as
+  `bootstrap_program_sources_test`
 - `audit_closure.sh` — measures the constructs and prelude functions the
   bootstrap corpus needs and where the bootstrap pipeline stops on its own
   programs, writing `docs/bootstrap_closure.md`

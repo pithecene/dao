@@ -1,0 +1,4 @@
+source bootstrap/parser/tests.dao
+source bootstrap/parser/impl.dao
+source bootstrap/lexer/impl.dao
+source bootstrap/ascii.dao

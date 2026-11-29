@@ -270,7 +270,7 @@ fn/extern fn/class/enum/type alias declarations, `resource` blocks
 task bootstrap-test   # every suite, this one among them
 ```
 
-The `bootstrap-test` task in `Taskfile.yml` holds the source list of `bootstrap/hir/tests.dao`.
+The manifest `bootstrap/programs/hir.manifest` holds the source list of `bootstrap/hir/tests.dao`, and the `bootstrap-test` task reads it.
 
 ### `mir/`
 
@@ -312,7 +312,7 @@ break/continue.
 task bootstrap-test   # every suite, this one among them
 ```
 
-The `bootstrap-test` task in `Taskfile.yml` holds the source list of `bootstrap/mir/tests.dao`.
+The manifest `bootstrap/programs/mir.manifest` holds the source list of `bootstrap/mir/tests.dao`, and the `bootstrap-test` task reads it.
 
 ### `llvm/`
 
@@ -369,7 +369,7 @@ expressions, break/continue, LLVM C API integration,
 task bootstrap-test   # every suite, then validate_ir over bootstrap/llvm/out
 ```
 
-The `bootstrap-test` task in `Taskfile.yml` holds the suite's source list.  The suite writes its artifacts under `bootstrap/llvm/out`, which Git ignores, and the task clears and recreates that directory first.
+The manifest `bootstrap/programs/llvm.manifest` holds the suite's source list, and the `bootstrap-test` task reads it.  The suite writes its artifacts under `bootstrap/llvm/out`, which Git ignores, and the task clears and recreates that directory first.
 
 The suite writes the IR of every fixture it lowers to
 `bootstrap/llvm/out/<test>.ll` by default, or to `<ir-dir>/<test>.ll`
@@ -431,15 +431,14 @@ probe. The probe remains as a historical artifact.
 
 - Tier B expansion (generics, concepts, extend, mode/resource)
 - Diagnostic formatting integration
-- Count the closure probe's `lex`, `parse`, `resolve`, `typecheck`, `hir`,
-  and `mir` columns over every authored file of an extracted program.  The
-  probe in `llvm/tests.dao` limits those columns to `tests.dao` for
-  every program, so a diagnostic in an `impl.dao` goes uncounted.  The
-  audit should read the same source list as the test harness, not a
-  list of its own.  The `mono` and `llvm` columns already
-  count the whole program.
-- Regenerate `docs/bootstrap_closure.md` with `task bootstrap-audit` on
-  Linux, after the probe counts every authored file.
+- Test `bounded.sh` and the bounds of `audit_closure.sh` under CTest, as
+  `program_sources_test.sh` tests the manifest reader.  No suite runs
+  either with a bound that it must refuse, and the audit writes its
+  report into the repository, so a maintainer checks both by hand.
+- Give the closure probe the count of diagnostics that MIR's own HIR
+  lowering reports.  `program_run_mir` lowers HIR itself and exposes no
+  such count, so the probe's `mir` stage lowers HIR once more to find
+  where MIR's own diagnostics begin, in a domain that it then reclaims.
 - Move the pointer-operation codes (`ptr_op_new` and its siblings) from
   `bootstrap::typecheck` to `bootstrap::base`, so `mir` and `llvm` read
   the codes as `base::ptr_op_*`.  Both passes still import the checker
