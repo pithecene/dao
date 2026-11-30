@@ -2659,16 +2659,16 @@ fn check_qualname_expr_mode(ts: TS, node_idx: i64, seg_lp: i64, seg_count: i64, 
               // as the host's resolver finds it among that module's
               // declarations: an exported alias of a class lends it none,
               // whatever the alias is called.
-              let member_tidx: i64 = segs.get(2)
-              let member_name: string = ts_tok_name(ts, member_tidx)
-              let msym: i64 = find_inherent_method_sym(ts.reg.methods, member_name, exp_ti)
+              let member_tidx = segs.get(2)
+              let member_name = ts_tok_name(ts, member_tidx)
+              let msym = find_inherent_method_sym(ts.reg.methods, member_name, exp_ti)
               if msym >= 0:
-                let method_sym: resolver::Symbol = ts.tc.symbols.get(msym)
+                let method_sym = ts.tc.symbols.get(msym)
                 if method_sym.name != second_name + "." + member_name or method_sym.owner_module_id != target_mid:
                   msym = to_i64(-1)
               if msym < 0:
                 return ts_add_diag(ts, ts_tok_span(ts, member_tidx), "type '" + second_name + "' of module '" + ts_tok_name(ts, first_tidx) + "' has no static member '" + member_name + "'")
-              let mti: i64 = sym_type_at(ts, msym)
+              let mti = sym_type_at(ts, msym)
               if mti < 0:
                 return ts
               // An instance method has a receiver that the path cannot
@@ -3820,7 +3820,7 @@ fn callee_symbol(ts: TS, callee: i64): i64
       return lookup_use(ts, tidx)
     parser::Node::QualNameE(seg_lp, seg_count):
       // A type's method: the one that the qualified name was typed as.
-      let recorded: i64 = base::hm_get_or(ts.reg.expr_types, qualified_method_key(ts.tc.module_id, callee), to_i64(-1))
+      let recorded = base::hm_get_or(ts.reg.expr_types, qualified_method_key(ts.tc.module_id, callee), to_i64(-1))
       if recorded >= 0:
         return recorded
       let segs: Vector<i64> = parser::read_list(ts.tc.idx_data, seg_lp)
@@ -3978,16 +3978,16 @@ fn instantiation_decided(ts: TS, ti: i64, into: HashMap<string, i64>): Bound
 /// by, when the resolver bound its type segment to a type; -1 for any
 /// other path.
 fn qualified_type_head(ts: TS, segs: Vector<i64>): i64
-  let type_seg: i64 = to_i64(0)
+  let type_seg = to_i64(0)
   if segs.length() == to_i64(3):
-    let module_sym: i64 = lookup_use(ts, segs.get(0))
+    let module_sym = lookup_use(ts, segs.get(0))
     if module_sym < 0 or resolver::symbol_kind_name(ts.tc.symbols.get(module_sym).kind) != "Module":
       return to_i64(-1)
     type_seg = to_i64(1)
   else:
     if segs.length() != to_i64(2):
       return to_i64(-1)
-  let head_sym: i64 = lookup_use(ts, segs.get(type_seg))
+  let head_sym = lookup_use(ts, segs.get(type_seg))
   if head_sym < 0:
     return to_i64(-1)
   if resolver::symbol_kind_name(ts.tc.symbols.get(head_sym).kind) != "Type":

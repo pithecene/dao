@@ -425,7 +425,7 @@ fn lower_expr(hs: HS, node_idx: i64): HirR
       // `Type::method` or `module::Type::method` as a value names one of
       // the type's own methods: a function reference to its symbol, like
       // a free function's name.
-      let smsym: i64 = hir_qualified_method_sym(hs, node_idx)
+      let smsym = hir_qualified_method_sym(hs, node_idx)
       if smsym >= 0:
         return hs_add_node(hs, HirNode::HirIdent(sym = smsym, typ = hir_sym_type(hs, smsym), tok = segs.get(segs.length() - to_i64(1))))
       // `module::name` names that module's member: a reference to its
@@ -722,7 +722,7 @@ fn lower_call_expr(hs: HS, node_idx: i64, callee: i64, args_lp: i64, names_lp: i
       // method given its receiver as the first argument.  The call names
       // the method symbol, never a qualified name MIR cannot lower.
       let qsegs: Vector<i64> = parser::read_list(hs.unit.idx_data, seg_lp)
-      let smsym: i64 = hir_qualified_method_sym(hs, callee)
+      let smsym = hir_qualified_method_sym(hs, callee)
       if smsym >= 0:
         return emit_method_call(hs, smsym, qsegs.get(qsegs.length() - to_i64(1)), to_i64(-1), args_lp, ti)
 
