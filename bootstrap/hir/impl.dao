@@ -71,7 +71,9 @@ enum class HirNode:
   // parameters its callee is generic over (call_subst_key), or -1.
   HirCall(callee: i64, args_lp: i64, arg_count: i64, typ: i64, subst: i64)
   HirFieldAccess(obj: i64, field: i64, typ: i64)
-  HirPipe(left: i64, right: i64, typ: i64)
+  // `subst`: as a call's, what the pipe decided of its target's
+  // parameters (call_subst_key), or -1.
+  HirPipe(left: i64, right: i64, typ: i64, subst: i64)
   // `operand?`: the value of the operand's succeeding variant, of type
   // `typ`.  Where the operand fails, the function returns its failing
   // variant as a `return_typ`, carrying the operand's error of type
@@ -228,7 +230,7 @@ fn hir_expr_type(node: HirNode): i64
       return ti
     HirNode::HirFieldAccess(o, f, ti):
       return ti
-    HirNode::HirPipe(l, r, ti):
+    HirNode::HirPipe(l, r, ti, sb):
       return ti
     HirNode::HirTry(o, et, rt, ti):
       return ti
@@ -414,7 +416,7 @@ fn lower_expr(hs: HS, node_idx: i64): HirR
     parser::Node::PipeE(left, right):
       let lr: HirR = lower_expr(hs, left)
       let rr: HirR = lower_expr(lr.hs, right)
-      return hs_add_node(rr.hs, HirNode::HirPipe(left = lr.hir, right = rr.hir, typ = ti))
+      return hs_add_node(rr.hs, HirNode::HirPipe(left = lr.hir, right = rr.hir, typ = ti, subst = base::hm_get_or(hs.typecheck.lookup.expr_types, typecheck::call_subst_key(hs.unit.module_id, node_idx), to_i64(-1))))
     parser::Node::QualNameE(seg_lp, seg_count):
       // `Enum::Variant` as a value: a classification enum's is its
       // index; a payload-bearing enum's a construction with no payload.
@@ -1702,7 +1704,7 @@ fn hir_node_kind(node: HirNode): string
       return "HirCall"
     HirNode::HirFieldAccess(a, b, c):
       return "HirFieldAccess"
-    HirNode::HirPipe(a, b, c):
+    HirNode::HirPipe(a, b, c, d):
       return "HirPipe"
     HirNode::HirTry(a, b, c, d):
       return "HirTry"
@@ -1967,7 +1969,7 @@ fn hir_dump_node(hr: HirResult, idx: i64, indent: i64): string
       line = line + " : " + hir_type_label(hr, ti2) + "\n"
       line = line + hir_dump_node(hr, obj, indent + 1)
       return line
-    HirNode::HirPipe(left, right, ti2):
+    HirNode::HirPipe(left, right, ti2, sb2):
       line = line + " : " + hir_type_label(hr, ti2) + "\n"
       line = line + hir_dump_node(hr, left, indent + 1)
       line = line + hir_dump_node(hr, right, indent + 1)

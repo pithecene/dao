@@ -187,7 +187,7 @@ fn main(): i32
   print("")
 
   let pass_count: i32 = 0
-  let total: i32 = 369
+  let total: i32 = 377
 
   // Test 1: correct_arithmetic
   let src1: string = "fn main(): i32\n  return 1 + 2\n"
@@ -2213,6 +2213,27 @@ fn main(): i32
   if tc_expect_rejected("function_beside_extern_is_a_duplicate", "extern fn g(a: i32): i32\nfn g(a: i32, b: i32): i32 -> a\n"):
     pass_count = pass_count + 1
   if tc_expect_rejected("extern_beside_function_is_a_duplicate", "fn g(a: i32): i32 -> a\nextern fn g(a: i32, b: i32): i32\n"):
+    pass_count = pass_count + 1
+  // A pipe binds the type parameters that a call of its target binds:
+  // the target's own, and a static method's class's.
+  if tc_expect_clean("pipe_infers_a_generic_function_target", "fn identity<T>(x: T): T -> x\n\nfn f(): i32 -> 1 |> identity\n"):
+    pass_count = pass_count + 1
+  if tc_expect_clean("pipe_infers_a_generic_static_method_target", "class Factory:\n  n: i32\n  fn identity<T>(x: T): T -> x\n\nfn f(): i32 -> 1 |> Factory::identity\n"):
+    pass_count = pass_count + 1
+  if tc_expect_clean("pipe_infers_a_generic_class_factory_target", "class Box<T>:\n  value: T\n  fn make(value: T): Box<T> -> Box(value)\n\nfn f(): i32\n  let b: Box<i32> = 1 |> Box::make\n  return b.value\n"):
+    pass_count = pass_count + 1
+  if tc_expect_diag_containing("pipe_result_is_the_inferred_type", "fn identity<T>(x: T): T -> x\n\nfn f(): string -> 1 |> identity\n", "expected string, got i32"):
+    pass_count = pass_count + 1
+  // A target that is a value binds nothing, whether a stored field or
+  // a local that holds a generic function; a `::` path reaches no
+  // instance method; and what a pipe decides must meet the bounds.
+  if tc_expect_rejected("pipe_into_a_stored_function_binds_no_class_parameter", "class Callback<T>:\n  apply: fn(T): T\n  fn bad(self): i32 -> 1 |> self.apply\n"):
+    pass_count = pass_count + 1
+  if tc_expect_some_diag_containing("pipe_through_a_local_binds_nothing", "fn identity<T>(x: T): T -> x\n\nfn f(): i32\n  let g = identity\n  return 1 |> g\n", "pipe argument type mismatch: expected T, got i32"):
+    pass_count = pass_count + 1
+  if tc_expect_some_diag_containing("pipe_reaches_no_instance_method_through_a_path", "class Box<T>:\n  value: T\n  fn get(self): T -> self.value\n\nfn f(): i32 -> Box(7) |> Box::get\n", "'get' is an instance method"):
+    pass_count = pass_count + 1
+  if tc_expect_some_diag_containing("pipe_bound_violated_rejected", "concept Show:\n  fn show(self): string\n\nclass Plain:\n  n: i32\n\nfn need<T: Show>(x: T): string -> x.show()\n\nfn f(): string -> Plain(1) |> need\n", "does not satisfy concept 'Show' required by generic parameter 'T'"):
     pass_count = pass_count + 1
   if tc_expect_clean("pipeline_target_is_the_one_argument_overload", "fn g(a: i32, b: i32): bool -> true\nfn g(a: i32): i32 -> a\n\nfn f(): i32 -> 1 |> g\n"):
     pass_count = pass_count + 1

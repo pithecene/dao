@@ -541,7 +541,7 @@ fn main(): i32
   print("")
 
   let pass_count: i32 = 0
-  let total: i32 = 67
+  let total: i32 = 68
   let write_failures: i32 = 0
 
   // -----------------------------------------------------------------
@@ -1566,6 +1566,17 @@ fn main(): i32
     pass_count = pass_count + 1
   else:
     print("FAIL foreign_qualified_hashable_hashmap: " + diags_text(r54.diags))
+
+  // A pipe into a generic function is the call that it stands for:
+  // monomorphization instantiates the target for the piped value, and
+  // the program exits with what passed through it.
+  let generic_pipe_result = lower_source_to_llvm_text("fn identity<T>(x: T): T -> x\n\nfn main(): i32 -> 7 |> identity\n")
+  write_failures = write_failures + emit_ir("pipe_into_generic_function", generic_pipe_result, 7)
+  if generic_pipe_result.ok:
+    print("PASS pipe_into_generic_function")
+    pass_count = pass_count + 1
+  else:
+    print("FAIL pipe_into_generic_function: " + diags_text(generic_pipe_result.diags))
 
   // `and` and `or` skip a right operand the left one makes
   // irrelevant, and otherwise yield the right operand's value.  `tripped`

@@ -3274,6 +3274,25 @@ class Bound:
   ts: TS
   map: HashMap<string, i64>
 
+/// What one argument decides of the `open` parameters, matched against
+/// `param_ti`, and the type that the argument must then have: `param_ti`
+/// with what is decided substituted.  Each caller reports a mismatch in
+/// its own words.
+class ArgumentExpectation:
+  ts: TS
+  map: HashMap<string, i64>
+  type_idx: i64
+
+fn expect_argument(ts: TS, decided: HashMap<string, i64>, param_ti: i64, arg_ti: i64, span: Span, open: Vector<i64>): ArgumentExpectation
+  let r = ts
+  let map = decided
+  if open.length() > 0:
+    let bound = infer_bindings(r, map, param_ti, arg_ti, span, open)
+    r = bound.ts
+    map = bound.map
+  let expected = substitute_type(r, map, param_ti)
+  return ArgumentExpectation(expected.ts, map, expected.type_idx)
+
 /// Bind what one argument decides: a parameter matched against a type
 /// IS that type, and the same parameter matched twice against two types
 /// is a conflict, reported where the second argument disagrees (host
@@ -3350,6 +3369,10 @@ fn infer_bindings(ts: TS, map: HashMap<string, i64>, pattern_ti: i64, concrete_t
 /// its parts, so within one substitution each type is rewritten once
 /// (`Subst.done`).
 fn substitute_type(ts: TS, map: HashMap<string, i64>, ti: i64): TypeR
+  // Nothing decided substitutes nothing, so the type is its own result
+  // without a walk through what it holds.
+  if map.length() == to_i64(0):
+    return TypeR(ts, ti)
   let done: Subst = substitute_once(ts, map, ti, HashMap<string, i64>::new())
   return TypeR(done.ts, done.type_idx)
 
@@ -4629,12 +4652,9 @@ fn check_call_expr(ts: TS, node_idx: i64, callee: i64, args_lp: i64, targs: Writ
           if arg_ti >= 0:
             if param_ti >= 0:
               let asp: Span = ts_node_span(r, arg_node)
-              if open.length() > 0:
-                let bound: Bound = infer_bindings(r, decided, param_ti, arg_ti, asp, open)
-                r = bound.ts
-                decided = bound.map
-              let expected: TypeR = substitute_type(r, decided, param_ti)
+              let expected = expect_argument(r, decided, param_ti, arg_ti, asp, open)
               r = expected.ts
+              decided = expected.map
               if types_equal(r, arg_ti, expected.type_idx) == false:
                 r = ts_add_diag(r, asp, "argument type mismatch: expected " + type_name(r, expected.type_idx) + ", got " + type_name(r, arg_ti))
         ci = ci + 1
@@ -4716,12 +4736,9 @@ fn check_call_expr(ts: TS, node_idx: i64, callee: i64, args_lp: i64, targs: Writ
           if arg_ti >= 0:
             if field_type_idx >= 0:
               let fsp: Span = ts_node_span(r, args.get(ci))
-              if open_params.length() > 0:
-                let field_bound: Bound = infer_bindings(r, built, field_type_idx, arg_ti, fsp, open_params)
-                r = field_bound.ts
-                built = field_bound.map
-              let expected_field: TypeR = substitute_type(r, built, field_type_idx)
+              let expected_field = expect_argument(r, built, field_type_idx, arg_ti, fsp, open_params)
               r = expected_field.ts
+              built = expected_field.map
               if types_equal(r, arg_ti, expected_field.type_idx) == false:
                 r = ts_add_diag(r, fsp, "field type mismatch: expected " + type_name(r, expected_field.type_idx) + ", got " + type_name(r, arg_ti))
         ci = ci + 1
@@ -4857,12 +4874,9 @@ fn check_variant_construction(ts: TS, node_idx: i64, callee: i64, enum_ti: i64, 
     let arg_ti: i64 = get_expr_type(r, arg)
     if arg_ti >= 0 and param_ti >= 0:
       let vsp: Span = ts_node_span(r, arg)
-      if open.length() > 0:
-        let bound: Bound = infer_bindings(r, decided, param_ti, arg_ti, vsp, open)
-        r = bound.ts
-        decided = bound.map
-      let expected: TypeR = substitute_type(r, decided, param_ti)
+      let expected = expect_argument(r, decided, param_ti, arg_ti, vsp, open)
       r = expected.ts
+      decided = expected.map
       if types_equal(r, arg_ti, expected.type_idx) == false:
         r = ts_add_diag(r, vsp, "parameter '" + ts_tok_name(r, names.get(at_param.get(pi))) + "' of variant '" + variant_name + "' has type " + type_name(r, expected.type_idx) + ", got " + type_name(r, arg_ti))
     pi = pi + 1
@@ -4995,6 +5009,20 @@ fn check_field_expr(ts: TS, node_idx: i64, obj: i64, field_tidx: i64): TS
       return ts_set_expr_type(r, node_idx, ext_ti)
   return ts_add_diag(r, ts_tok_span(r, field_tidx), "no method '" + member + "' on type " + type_name(r, obj_ti))
 
+// Whether a pipe's target names a function, or a type's method through
+// a `::` path, rather than a value that holds one.
+fn pipe_target_names_function(ts: TS, right: i64): bool
+  let sym = callee_symbol(ts, right)
+  if sym < 0 or sym >= ts.tc.symbols.length():
+    return false
+  let kind = resolver::symbol_kind_name(ts.tc.symbols.get(sym).kind)
+  match ts.tc.nodes.get(right):
+    parser::Node::IdentE(t):
+      return kind == "Function"
+    parser::Node::QualNameE(q_lp, q_count):
+      return kind == "Function" or kind == "Method"
+  return false
+
 fn check_pipe_expr(ts: TS, node_idx: i64, left: i64, right: i64): TS
   let r: TS = check_expr(ts, left)
   let lhs_ti: i64 = get_expr_type(r, left)
@@ -5045,6 +5073,14 @@ fn check_pipe_expr(ts: TS, node_idx: i64, left: i64, right: i64): TS
         // argument alone.
         if rhs_type.info_count > 1:
           return ts_add_diag(r, ts_node_span(r, right), "pipe target takes " + i64_to_string(rhs_type.info_count) + " parameters; a pipe supplies one")
+        // A `::` path reaches a type's static methods, as it does in a
+        // call: an instance method's receiver is no value to pipe in.
+        if rhs_type.builtin_id == 1:
+          match r.tc.nodes.get(right):
+            parser::Node::QualNameE(q_lp, q_count):
+              let q_segs = parser::read_list(r.tc.idx_data, q_lp)
+              let last_tidx = q_segs.get(q_segs.length() - 1)
+              return ts_add_diag(r, ts_tok_span(r, last_tidx), "'" + ts_tok_name(r, last_tidx) + "' is an instance method; it is reached on a value, not through '::'")
         // Check LHS type against first param type.  Read the param slot
         // only when the function's params live in this module's type_info
         // (`info_lp` >= 0 and in range); a cross-module target's slot would
@@ -5056,9 +5092,36 @@ fn check_pipe_expr(ts: TS, node_idx: i64, left: i64, right: i64): TS
             // literal call argument does.
             r = fit_literal(r, left, first_param_ti)
             lhs_ti = get_expr_type(r, left)
-            if types_equal(r, lhs_ti, first_param_ti) == false:
-              let sp2: Span = ts_node_span(r, left)
-              r = ts_add_diag(r, sp2, "pipe argument type mismatch: expected " + type_name(r, first_param_ti) + ", got " + type_name(r, lhs_ti))
+            // A target that names a function or a static method binds the
+            // type parameters that a call of it binds (the host's
+            // GenericBinding): its own and, for a static method, its
+            // class's.  The piped value is the one argument that decides
+            // them.  A target that is a value (a local holding a function,
+            // a stored field) binds nothing, as a call through it does.
+            let generic_over = Vector<i64>::new()
+            if pipe_target_names_function(r, right):
+              let own = callee_own_params(r, right)
+              r = own.ts
+              let owner = call_owner_params(r, right)
+              r = owner.ts
+              generic_over = own.ids
+              let oi: i64 = 0
+              while oi < owner.ids.length():
+                generic_over = generic_over.push(owner.ids.get(oi))
+                oi = oi + 1
+            let sp2 = ts_node_span(r, left)
+            let expected = expect_argument(r, HashMap<string, i64>::new(), first_param_ti, lhs_ti, sp2, generic_over)
+            r = expected.ts
+            let decided = expected.map
+            if types_equal(r, lhs_ti, expected.type_idx) == false:
+              r = ts_add_diag(r, sp2, "pipe argument type mismatch: expected " + type_name(r, expected.type_idx) + ", got " + type_name(r, lhs_ti))
+            if generic_over.length() > 0:
+              r = check_decided_bounds(r, decided, generic_over, ts_node_span(r, right))
+            // The result is what the signature says of what the pipe
+            // decided, and monomorphization reads the record.
+            let result = substitute_type(r, decided, rhs_type.ret_type)
+            r = ts_set_expr_type(result.ts, node_idx, result.type_idx)
+            return record_call_subst(r, node_idx, generic_over, decided)
         return ts_set_expr_type(r, node_idx, rhs_type.ret_type)
     // RHS not a function
     let sp3: Span = ts_node_span(r, right)

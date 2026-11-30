@@ -534,14 +534,15 @@ fn lower_expr_value(br: BlockR, hir_node_idx: i64): ExprR
       return br_emit_value(payload_of.br, MirNode::MirEnumPayload(value = payload_of.value, variant = variant, field = field, type_idx = type_idx))
     hir::HirNode::HirTry(operand, error_ti, return_ti, type_idx):
       return lower_try(br, operand, error_ti, return_ti, type_idx)
-    hir::HirNode::HirPipe(left, right, type_idx):
+    hir::HirNode::HirPipe(left, right, type_idx, pipe_subst):
       // `left |> right` is the call `right(left)`, with the piped value
       // evaluated before the target, in source order (host).  The checker
       // admits only a target of one parameter, so the one argument is the
-      // whole call.
+      // whole call, and what the pipe decided of a generic target is the
+      // call's substitution.
       let piped = lower_expr_value(br, left)
       let target = lower_expr_value(piped.br, right)
-      return emit_call(target.br, target.value, Vector<i64>::new().push(piped.value), type_idx, to_i64(-1))
+      return emit_call(target.br, target.value, Vector<i64>::new().push(piped.value), type_idx, pipe_subst)
     hir::HirNode::HirPtrOp(op, pointer, argument, type_idx):
       // A read or a write goes through the pointee's place, as the
       // host's does; the other operations yield a pointer or a flag.
@@ -720,7 +721,7 @@ fn collect_lambda_captures(ms: MS, hir_idx: i64, bound: HashMap<string, i64>, sc
       return cur
     hir::HirNode::HirFieldAccess(obj, ft, ti):
       return collect_lambda_captures(ms, obj, bound, cur)
-    hir::HirNode::HirPipe(l, r, ti):
+    hir::HirNode::HirPipe(l, r, ti, sb):
       cur = collect_lambda_captures(ms, l, bound, cur)
       return collect_lambda_captures(ms, r, bound, cur)
     hir::HirNode::HirTry(operand, et, rt, ti):
