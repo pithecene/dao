@@ -810,10 +810,10 @@ fn main(): i32
   let qsm_same_alias_lib = Vector<graph::SourceInput>::new().push(graph::SourceInput("shapes.dao", "module app::shapes\nclass Point:\n  x: i32\n  y: i32\n  fn origin(): Point -> Point(3, 4)\n", false)).push(graph::SourceInput("geo.dao", "module app::geo\nimport app::shapes\ntype Point = shapes::Point\n", false))
   if tc_expect_program_error_containing("qualified_method_of_same_named_imported_alias", qsm_same_alias_lib, "module app::main\nimport app::geo\nimport app::shapes\nfn f(): i32\n  let p: shapes::Point = geo::Point::origin()\n  return 0\n", "type 'Point' of module 'geo' has no static member 'origin'"):
     pass_count = pass_count + 1
-  // A static method behind a `::` path in a pattern names no variant,
-  // and is refused whatever its arguments: the resolver declared the
-  // plain ones as the arm's names.
-  if tc_expect_program_error_containing("qualified_static_call_in_pattern_is_refused", qsm_lib, "module app::main\nimport app::geo\nfn f(n: i32): i32\n  match 1:\n    geo::Point::origin(n):\n      return 1\n  return 0\n", "a '::' path in a pattern names a variant, and this one names a function"):
+  // A static method of an imported type names no variant, so it is no
+  // pattern, whatever its arguments: the resolver declared the plain
+  // ones as the arm's names.
+  if tc_expect_program_error_containing("qualified_static_call_in_pattern_is_refused", qsm_lib, "module app::main\nimport app::geo\nfn f(n: i32): i32\n  match 1:\n    geo::Point::origin(n):\n      return 1\n  return 0\n", "a static method of an imported type is no pattern"):
     pass_count = pass_count + 1
   // A static method generic over its own parameter, and a static method
   // of a generic class, decide their parameters from the arguments as

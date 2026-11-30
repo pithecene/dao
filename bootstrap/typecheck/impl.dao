@@ -2750,6 +2750,15 @@ fn record_qualified_method(ts: TS, node_idx: i64, msym: i64): TS
   ts.reg = reg_with_expr_types(ts.reg, ts.reg.expr_types.set(qualified_method_key(ts.tc.module_id, node_idx), msym))
   return ts
 
+// The method that the checked name at `node_idx` names when it is
+// `module::Type::method`, or -1.
+fn qualified_method_of_import(ts: TS, node_idx: i64): i64
+  match ts.tc.nodes.get(node_idx):
+    parser::Node::QualNameE(seg_lp, seg_count):
+      if parser::read_list(ts.tc.idx_data, seg_lp).length() == to_i64(3):
+        return base::hm_get_or(ts.reg.expr_types, qualified_method_key(ts.tc.module_id, node_idx), to_i64(-1))
+  return to_i64(-1)
+
 fn get_expr_type(ts: TS, node_idx: i64): i64
   let key: string = base::expr_id_key(ts.tc.module_id, node_idx)
   let found: Option<i64> = ts.reg.expr_types.get(key)
@@ -5387,21 +5396,12 @@ fn check_pattern(ts: TS, pat_node: i64): TS
         if has_rest:
           return rest_without_variant(r, pat_node)
         return r
-      // A call of a function names no variant.  Behind a `::` path
-      // (`Type::m(x)`, `module::Type::m(x)`) the resolver read it as a
-      // variant and declared its plain arguments as the arm's names, so
-      // it is refused rather than lowered with those names.  Any other
-      // (`f(x)`) is checked as the call it is, as the host checks every
-      // pattern as an expression.
-      if callee_ti < r.types.length():
-        match r.types.get(callee_ti).kind:
-          base::TypeKind::TFunction:
-            if has_rest:
-              return rest_without_variant(r, pat_node)
-            match r.tc.nodes.get(callee):
-              parser::Node::QualNameE(q_lp, q_count):
-                return ts_add_diag(r, ts_node_span(r, callee), "a '::' path in a pattern names a variant, and this one names a function: a call is no pattern here")
-            return check_expr(r, pat_node)
+      // A static method of an imported type (`module::Type::m(x)`) names
+      // no variant.  The resolver read it as one and declared its plain
+      // arguments as the arm's names, and the call is never checked here,
+      // so it is refused rather than lowered with those names.
+      if qualified_method_of_import(r, callee) >= 0:
+        return ts_add_diag(r, ts_node_span(r, callee), "a static method of an imported type is no pattern: a '::' path in a pattern names a variant")
       let variant_name: string = ""
       match r.tc.nodes.get(callee):
         parser::Node::QualNameE(seg_lp, seg_count):
