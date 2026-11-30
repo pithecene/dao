@@ -5387,6 +5387,16 @@ fn check_pattern(ts: TS, pat_node: i64): TS
         if has_rest:
           return rest_without_variant(r, pat_node)
         return r
+      // A call of a function (`f()`, `Type::m()`, `module::Type::m()`)
+      // names no variant.  It is checked as the call it is, as the host
+      // checks every pattern as an expression, so a missing argument is
+      // reported here rather than lowered.
+      if callee_ti < r.types.length():
+        match r.types.get(callee_ti).kind:
+          base::TypeKind::TFunction:
+            if has_rest:
+              return rest_without_variant(r, pat_node)
+            return check_expr(r, pat_node)
       let variant_name: string = ""
       match r.tc.nodes.get(callee):
         parser::Node::QualNameE(seg_lp, seg_count):

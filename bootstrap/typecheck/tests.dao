@@ -187,7 +187,7 @@ fn main(): i32
   print("")
 
   let pass_count: i32 = 0
-  let total: i32 = 376
+  let total: i32 = 377
 
   // Test 1: correct_arithmetic
   let src1: string = "fn main(): i32\n  return 1 + 2\n"
@@ -809,6 +809,9 @@ fn main(): i32
   // not declare the method, `shapes` does.
   let qsm_same_alias_lib = Vector<graph::SourceInput>::new().push(graph::SourceInput("shapes.dao", "module app::shapes\nclass Point:\n  x: i32\n  y: i32\n  fn origin(): Point -> Point(3, 4)\n", false)).push(graph::SourceInput("geo.dao", "module app::geo\nimport app::shapes\ntype Point = shapes::Point\n", false))
   if tc_expect_program_error_containing("qualified_method_of_same_named_imported_alias", qsm_same_alias_lib, "module app::main\nimport app::geo\nimport app::shapes\nfn f(): i32\n  let p: shapes::Point = geo::Point::origin()\n  return 0\n", "type 'Point' of module 'geo' has no static member 'origin'"):
+    pass_count = pass_count + 1
+  // A static method called in a pattern is checked as the call it is.
+  if tc_expect_program_error_containing("qualified_static_call_in_pattern_checks_its_arguments", qsm_lib, "module app::main\nimport app::geo\nfn f(): i32\n  match 1:\n    geo::Point::origin(5):\n      return 1\n  return 0\n", "arity mismatch: expected 0 arguments, got 1"):
     pass_count = pass_count + 1
   // A static method generic over its own parameter, and a static method
   // of a generic class, decide their parameters from the arguments as
