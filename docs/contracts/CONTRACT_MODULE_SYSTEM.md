@@ -199,7 +199,7 @@ infer rules for them here:
 | §5 `extend` scoping | conforms (Task 31, including canonical prelude `Equatable` and `Hashable`) | conforms (Task 26 §6.5, including canonical prelude `Equatable` and `Hashable`) |
 | §6 qualified forms | conforms (Task 31) | `b::f`, `b::T`, and `b::E::V` conform (Task 27). `extend ... as b::C` and `<T: b::C>` conform. Class-body `as b::C`, `deny b::C`, and `b::T::m` await Task 33. |
 | §7 prelude | conforms (Task 31) | partial (Tasks 38 and 41): scope order, shadowing, identity, reserved names, prelude `extend` visibility, and derived conformance conform. Prelude files load partially, and probe columns omit full `hir`, `mir`, and `llvm` prelude runs. |
-| §8 entry module | conforms (Task 31) | partial: an explicit file set whose single non-prelude module declaring `fn main` is the entry, and two or more such modules are refused as ambiguous (`bootstrap::llvm`), in any file order; a `fn main` of another module keeps its module-qualified name. No module declaring `fn main` is not reported, and there is no entry option or root file (Task 33) |
+| §8 entry module | conforms (Task 31) | partial: `bootstrap::llvm` takes as the entry the one non-prelude module that defines `fn main`, in any file order, and refuses two or more as ambiguous. A `fn main` of another module keeps its module-qualified name. If no non-prelude module defines `fn main`, the bootstrap emits no missing-entry diagnostic. It has no entry option and no root file (Task 33) |
 | §9 determinism | conforms (Task 31, `multifile_build_test` compares two file orders' IR) | graph construction conforms (Task 25 §8), and program-level output determinism awaits Task 33 |
 
 "Task N" in a cell means that compiler does not yet implement the

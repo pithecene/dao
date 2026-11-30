@@ -414,7 +414,7 @@ same change as the bootstrap work that closes a row.
 | §5 `extend` scoping | conforms (Task 26 §6.5): module granularity, not imported, with canonical prelude `Equatable` and `Hashable` ownership and cross-module visibility |
 | §6 qualified forms | `b::f`, `b::T`, and `b::E::V` conform (Task 27 D4). `extend ... as b::C` and `<T: b::C>` conform. Class-body `as b::C`, `deny b::C`, and `b::T::m` await Task 33. |
 | §7 prelude | partial (Tasks 38, 41). Scope order, shadowing, identity, reserved names, prelude method and `extend` visibility, and derived conformance through the prelude conform. Prelude files load partially. The `hir`/`mir`/`llvm` probe columns are not yet measured with the prelude. |
-| §8 entry module | partial: an explicit file set whose single non-prelude module declaring `fn main` is the entry, and two or more such modules are refused as ambiguous (`bootstrap::llvm`), in any file order; a `fn main` of another module keeps its module-qualified name. No module declaring `fn main` is not reported, and there is no entry option or root file (Task 33) |
+| §8 entry module | partial: `bootstrap::llvm` takes as the entry the one non-prelude module that defines `fn main`, in any file order, and refuses two or more as ambiguous. A `fn main` of another module keeps its module-qualified name. If no non-prelude module defines `fn main`, the bootstrap emits no missing-entry diagnostic. It has no entry option and no root file (Task 33) |
 | §9 determinism | graph construction conforms (Task 25 §8, graph tests 7 and 8). Program-level output determinism is unverified (Task 33). |
 
 ## Relationship to Probes
