@@ -176,7 +176,7 @@ fn main(): i32
   print("")
 
   let pass_count: i32 = 0
-  let total: i32 = 62
+  let total: i32 = 63
 
   // -----------------------------------------------------------------
   // Test 1: minimal program produces MirModule + MirFunction
@@ -764,6 +764,15 @@ fn main(): i32
     pass_count = pass_count + 1
   else:
     print("FAIL method_call_carries_class_substitution: got '" + s39 + "'")
+  // A pipe into a generic function is the call that it stands for, and
+  // carries what the pipe decided before monomorphization reads it.
+  let piped_generic = Vector<graph::SourceInput>::new().push(graph::SourceInput("main.dao", "module app::main\n\nfn id<T>(x: T): T -> x\n\nfn main(): i32 -> 1 |> id\n", false))
+  let piped_substs = mir_call_substs(mir_of_program(piped_generic))
+  if piped_substs == "i32;":
+    print("PASS generic_pipe_carries_substitution")
+    pass_count = pass_count + 1
+  else:
+    print("FAIL generic_pipe_carries_substitution: got '" + piped_substs + "'")
 
   // Tests 40–43: monomorphization, as the host's (`daoc mir`): each call
   // of a generic function names its specialization, one per template and
