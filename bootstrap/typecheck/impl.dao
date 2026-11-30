@@ -5387,15 +5387,20 @@ fn check_pattern(ts: TS, pat_node: i64): TS
         if has_rest:
           return rest_without_variant(r, pat_node)
         return r
-      // A call of a function (`f()`, `Type::m()`, `module::Type::m()`)
-      // names no variant.  It is checked as the call it is, as the host
-      // checks every pattern as an expression, so a missing argument is
-      // reported here rather than lowered.
+      // A call of a function names no variant.  Behind a `::` path
+      // (`Type::m(x)`, `module::Type::m(x)`) the resolver read it as a
+      // variant and declared its plain arguments as the arm's names, so
+      // it is refused rather than lowered with those names.  Any other
+      // (`f(x)`) is checked as the call it is, as the host checks every
+      // pattern as an expression.
       if callee_ti < r.types.length():
         match r.types.get(callee_ti).kind:
           base::TypeKind::TFunction:
             if has_rest:
               return rest_without_variant(r, pat_node)
+            match r.tc.nodes.get(callee):
+              parser::Node::QualNameE(q_lp, q_count):
+                return ts_add_diag(r, ts_node_span(r, callee), "a '::' path in a pattern names a variant, and this one names a function: a call is no pattern here")
             return check_expr(r, pat_node)
       let variant_name: string = ""
       match r.tc.nodes.get(callee):
