@@ -2623,9 +2623,9 @@ fn check_qualname_expr_mode(ts: TS, node_idx: i64, seg_lp: i64, seg_count: i64, 
     let second_name: string = ts_tok_name(ts, second_tidx)
     // Explicit rejection of unsupported deeper qualification.
     if segs.length() > 2:
-      // Could be mod::Enum::Variant (exactly 3 segments) or
-      // mod::Type::method (rejected). Anything deeper than 3
-      // segments is always rejected per the D4 case table.
+      // mod::Enum::Variant or mod::Type::method (exactly 3 segments).
+      // Anything deeper than 3 segments is always rejected per the D4
+      // case table.
       if segs.length() > 3:
         let sp_deep: Span = ts_tok_span(ts, segs.get(3))
         return ts_add_diag(ts, sp_deep, "nested module access not supported in this release")
@@ -2651,8 +2651,31 @@ fn check_qualname_expr_mode(ts: TS, node_idx: i64, seg_lp: i64, seg_count: i64, 
                   let vsp: Span = ts_tok_span(ts, variant_tidx)
                   return ts_add_diag(ts, vsp, "'" + variant_name + "' is not a variant of enum '" + second_name + "'")
             base::TypeKind::TStruct:
-              let sp: Span = ts_tok_span(ts, segs.get(2))
-              return ts_add_diag(ts, sp, "associated items on imported types are not supported in this release (Task 28)")
+              // mod::Type::method names a static method of the exported
+              // type (CONTRACT_MODULE_SYSTEM.md §6), typed as the method
+              // so a call checks against its signature, as `Type::method`
+              // is.  The method must be one that the named module
+              // declares under the name the path writes, `Type.method`,
+              // as the host's resolver finds it among that module's
+              // declarations: an exported alias of a class lends it none,
+              // whatever the alias is called.
+              let member_tidx = segs.get(2)
+              let member_name = ts_tok_name(ts, member_tidx)
+              let msym = find_inherent_method_sym(ts.reg.methods, member_name, exp_ti)
+              if msym >= 0:
+                let method_sym = ts.tc.symbols.get(msym)
+                if method_sym.name != second_name + "." + member_name or method_sym.owner_module_id != target_mid:
+                  msym = to_i64(-1)
+              if msym < 0:
+                return ts_add_diag(ts, ts_tok_span(ts, member_tidx), "type '" + second_name + "' of module '" + ts_tok_name(ts, first_tidx) + "' has no static member '" + member_name + "'")
+              let mti = sym_type_at(ts, msym)
+              if mti < 0:
+                return ts
+              // An instance method has a receiver that the path cannot
+              // supply, so it is no value here, called or not.
+              if ts.types.get(mti).builtin_id == 1:
+                return ts_add_diag(ts, ts_tok_span(ts, member_tidx), "'" + ts_tok_name(ts, first_tidx) + "::" + second_name + "::" + member_name + "' is an instance method; a qualified path reaches static methods only (CONTRACT_MODULE_SYSTEM.md §6)")
+              return ts_set_expr_type(record_qualified_method(ts, node_idx, msym), node_idx, mti)
       let sp: Span = ts_tok_span(ts, segs.get(2))
       return ts_add_diag(ts, sp, "nested module access not supported in this release")
     // Two-segment: mod::name — the symbol the resolver chose for the
@@ -2711,11 +2734,30 @@ fn check_qualname_expr_mode(ts: TS, node_idx: i64, seg_lp: i64, seg_count: i64, 
     if msym >= 0:
       let mti: i64 = sym_type_at(ts, msym)
       if mti >= 0:
-        return ts_set_expr_type(ts, node_idx, mti)
+        return ts_set_expr_type(record_qualified_method(ts, node_idx, msym), node_idx, mti)
     // Neither a variant nor a method of the type: the member does not
     // exist, and the name is not the type itself.
     return ts_add_diag(ts, ts_tok_span(ts, segs.get(1)), "no member '" + member_name + "' on type " + type_name(ts, ti))
   return ts_set_expr_type(ts, node_idx, ti)
+
+// The key under which the checker records the method that a qualified
+// name `Type::method` or `module::Type::method` names, so HIR and the
+// call's own checks read the method the name was typed as.
+fn qualified_method_key(module_id: i64, node_idx: i64): string
+  return base::expr_id_key(module_id, node_idx) + ":method"
+
+fn record_qualified_method(ts: TS, node_idx: i64, msym: i64): TS
+  ts.reg = reg_with_expr_types(ts.reg, ts.reg.expr_types.set(qualified_method_key(ts.tc.module_id, node_idx), msym))
+  return ts
+
+// The method that the checked name at `node_idx` names when it is
+// `module::Type::method`, or -1.
+fn qualified_method_of_import(ts: TS, node_idx: i64): i64
+  match ts.tc.nodes.get(node_idx):
+    parser::Node::QualNameE(seg_lp, seg_count):
+      if parser::read_list(ts.tc.idx_data, seg_lp).length() == to_i64(3):
+        return base::hm_get_or(ts.reg.expr_types, qualified_method_key(ts.tc.module_id, node_idx), to_i64(-1))
+  return to_i64(-1)
 
 fn get_expr_type(ts: TS, node_idx: i64): i64
   let key: string = base::expr_id_key(ts.tc.module_id, node_idx)
@@ -3777,6 +3819,10 @@ fn callee_symbol(ts: TS, callee: i64): i64
     parser::Node::IdentE(tidx):
       return lookup_use(ts, tidx)
     parser::Node::QualNameE(seg_lp, seg_count):
+      // A type's method: the one that the qualified name was typed as.
+      let recorded = base::hm_get_or(ts.reg.expr_types, qualified_method_key(ts.tc.module_id, callee), to_i64(-1))
+      if recorded >= 0:
+        return recorded
       let segs: Vector<i64> = parser::read_list(ts.tc.idx_data, seg_lp)
       if segs.length() == 0:
         return to_i64(-1)
@@ -3928,12 +3974,20 @@ fn instantiation_decided(ts: TS, ti: i64, into: HashMap<string, i64>): Bound
     i = i + 1
   return Bound(params.ts, m)
 
-/// The type a two-segment path `Type::member` is headed by, when the
-/// resolver bound its first segment to a type; -1 for any other path.
+/// The type a path `Type::member` or `module::Type::member` is headed
+/// by, when the resolver bound its type segment to a type; -1 for any
+/// other path.
 fn qualified_type_head(ts: TS, segs: Vector<i64>): i64
-  if segs.length() != 2:
-    return to_i64(-1)
-  let head_sym: i64 = lookup_use(ts, segs.get(0))
+  let type_seg = to_i64(0)
+  if segs.length() == to_i64(3):
+    let module_sym = lookup_use(ts, segs.get(0))
+    if module_sym < 0 or resolver::symbol_kind_name(ts.tc.symbols.get(module_sym).kind) != "Module":
+      return to_i64(-1)
+    type_seg = to_i64(1)
+  else:
+    if segs.length() != to_i64(2):
+      return to_i64(-1)
+  let head_sym = lookup_use(ts, segs.get(type_seg))
   if head_sym < 0:
     return to_i64(-1)
   if resolver::symbol_kind_name(ts.tc.symbols.get(head_sym).kind) != "Type":
@@ -4461,9 +4515,12 @@ fn check_call_expr(ts: TS, node_idx: i64, callee: i64, args_lp: i64, targs: Writ
           let csym: i64 = lookup_use(r, csegs.get(0))
           if csym >= 0:
             let csym_obj: resolver::Symbol = r.tc.symbols.get(csym)
-            // D4: Module-qualified call (e.g. fmt::print(...))
+            // D4: Module-qualified call (e.g. fmt::print(...)).  Only in
+            // `module::name` is the second segment the callee: in
+            // `module::Type::member` it is the type, which the qualified
+            // name's own check has already answered for.
             if resolver::symbol_kind_name(csym_obj.kind) == "Module":
-              if csegs.length() >= 2:
+              if csegs.length() == 2:
                 let fn_name: string = ts_tok_name(r, csegs.get(1))
                 let exp_sym: i64 = lookup_use(r, csegs.get(1))
                 if exp_sym < 0:
@@ -5339,6 +5396,12 @@ fn check_pattern(ts: TS, pat_node: i64): TS
         if has_rest:
           return rest_without_variant(r, pat_node)
         return r
+      // A static method of an imported type (`module::Type::m(x)`) names
+      // no variant.  The resolver read it as one and declared its plain
+      // arguments as the arm's names, and the call is never checked here,
+      // so it is refused rather than lowered with those names.
+      if qualified_method_of_import(r, callee) >= 0:
+        return ts_add_diag(r, ts_node_span(r, callee), "a static method of an imported type is not supported as a match-arm pattern")
       let variant_name: string = ""
       match r.tc.nodes.get(callee):
         parser::Node::QualNameE(seg_lp, seg_count):
