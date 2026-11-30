@@ -5056,9 +5056,36 @@ fn check_pipe_expr(ts: TS, node_idx: i64, left: i64, right: i64): TS
             // literal call argument does.
             r = fit_literal(r, left, first_param_ti)
             lhs_ti = get_expr_type(r, left)
-            if types_equal(r, lhs_ti, first_param_ti) == false:
-              let sp2: Span = ts_node_span(r, left)
-              r = ts_add_diag(r, sp2, "pipe argument type mismatch: expected " + type_name(r, first_param_ti) + ", got " + type_name(r, lhs_ti))
+            // The pipe binds the type parameters that a call of its
+            // target binds (the host's GenericBinding): the target's own
+            // and, for a static method, its class's.  The piped value is
+            // the one argument that decides them.
+            let own: ParamIds = callee_own_params(r, right)
+            r = own.ts
+            let owner: ParamIds = call_owner_params(r, right)
+            r = owner.ts
+            let generic_over: Vector<i64> = own.ids
+            let oi: i64 = 0
+            while oi < owner.ids.length():
+              generic_over = generic_over.push(owner.ids.get(oi))
+              oi = oi + 1
+            let decided: HashMap<string, i64> = HashMap<string, i64>::new()
+            let sp2: Span = ts_node_span(r, left)
+            if generic_over.length() > 0:
+              let bound: Bound = infer_bindings(r, decided, first_param_ti, lhs_ti, sp2, generic_over)
+              r = bound.ts
+              decided = bound.map
+            let expected: TypeR = substitute_type(r, decided, first_param_ti)
+            r = expected.ts
+            if types_equal(r, lhs_ti, expected.type_idx) == false:
+              r = ts_add_diag(r, sp2, "pipe argument type mismatch: expected " + type_name(r, expected.type_idx) + ", got " + type_name(r, lhs_ti))
+            if generic_over.length() > 0:
+              r = check_decided_bounds(r, decided, generic_over, ts_node_span(r, right))
+            // The result is what the signature says of what the pipe
+            // decided, and monomorphization reads the record.
+            let result: TypeR = substitute_type(r, decided, rhs_type.ret_type)
+            r = ts_set_expr_type(result.ts, node_idx, result.type_idx)
+            return record_call_subst(r, node_idx, generic_over, decided)
         return ts_set_expr_type(r, node_idx, rhs_type.ret_type)
     // RHS not a function
     let sp3: Span = ts_node_span(r, right)
