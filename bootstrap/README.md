@@ -412,7 +412,7 @@ same change as the bootstrap work that closes a row.
 | §3 imports | conforms (Tasks 25–26) — one-segment binding, module-name-only exposure, cycle rejection |
 | §4 exports, same-module access | conforms (Task 26) |
 | §5 `extend` scoping | conforms (Task 26 §6.5): module granularity, not imported, with canonical prelude `Equatable` and `Hashable` ownership and cross-module visibility |
-| §6 qualified forms | `b::f`, `b::T`, and `b::E::V` conform (Task 27 D4). `extend ... as b::C`, `<T: b::C>`, and `b::T::m` conform, except that the bootstrap refuses `b::T::m(...)` as a match-arm pattern, which the host checks as a value. Class-body `as b::C` and `deny b::C` await Task 33. |
+| §6 qualified forms | `b::f`, `b::T`, and `b::E::V` conform (Task 27 D4). `extend ... as b::C`, `<T: b::C>`, and `b::T::m` conform, except that the bootstrap refuses a call `b::T::m()` as a match-arm pattern, which the host keeps as a value (Task 33). Class-body `as b::C` and `deny b::C` await Task 33. |
 | §7 prelude | partial (Tasks 38, 41). Scope order, shadowing, identity, reserved names, prelude method and `extend` visibility, and derived conformance through the prelude conform. Prelude files load partially. The `hir`/`mir`/`llvm` probe columns are not yet measured with the prelude. |
 | §8 entry module | not implemented: no driver or entry concept, and MIR flattens every function of every module (Task 33) |
 | §9 determinism | graph construction conforms (Task 25 §8, graph tests 7 and 8). Program-level output determinism is unverified (Task 33). |

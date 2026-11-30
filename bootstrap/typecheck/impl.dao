@@ -5401,7 +5401,7 @@ fn check_pattern(ts: TS, pat_node: i64): TS
       // arguments as the arm's names, and the call is never checked here,
       // so it is refused rather than lowered with those names.
       if qualified_method_of_import(r, callee) >= 0:
-        return ts_add_diag(r, ts_node_span(r, callee), "a static method of an imported type is no pattern: a '::' path in a pattern names a variant")
+        return ts_add_diag(r, ts_node_span(r, callee), "a static method of an imported type is not supported as a match-arm pattern")
       let variant_name: string = ""
       match r.tc.nodes.get(callee):
         parser::Node::QualNameE(seg_lp, seg_count):
