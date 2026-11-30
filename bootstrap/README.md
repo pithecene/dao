@@ -414,7 +414,7 @@ same change as the bootstrap work that closes a row.
 | §5 `extend` scoping | conforms (Task 26 §6.5): module granularity, not imported, with canonical prelude `Equatable` and `Hashable` ownership and cross-module visibility |
 | §6 qualified forms | `b::f`, `b::T`, and `b::E::V` conform (Task 27 D4). `extend ... as b::C` and `<T: b::C>` conform. `b::T::m` conforms as a call and as a concrete Dao function value. A call `b::T::m()` as a match-arm pattern, which the host keeps as a value, awaits Task 33. Unlike the host, the bootstrap also refuses `b::T::m` as an extern callback, and infers no type parameter of a generic pipe target, `b::T::m` among them. Class-body `as b::C` and `deny b::C` await Task 33. |
 | §7 prelude | partial (Tasks 38, 41). Scope order, shadowing, identity, reserved names, prelude method and `extend` visibility, and derived conformance through the prelude conform. Prelude files load partially. The `hir`/`mir`/`llvm` probe columns are not yet measured with the prelude. |
-| §8 entry module | not implemented: no driver or entry concept, and MIR flattens every function of every module (Task 33) |
+| §8 entry module | partial: `bootstrap::llvm` takes as the entry the one non-prelude module that defines `fn main`, in any file order, and refuses two or more as ambiguous. A `fn main` of another module keeps its module-qualified name. If no non-prelude module defines `fn main`, the bootstrap emits no missing-entry diagnostic. It has no entry option and no root file (Task 33) |
 | §9 determinism | graph construction conforms (Task 25 §8, graph tests 7 and 8). Program-level output determinism is unverified (Task 33). |
 
 ## Relationship to Probes
