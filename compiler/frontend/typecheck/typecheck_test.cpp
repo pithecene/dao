@@ -3512,6 +3512,27 @@ suite<"pointer_ops"> pointer_ops = [] {
     expect(wrong_count.diagnostics.size() == 1U) << first_message(wrong_count);
   };
 
+  // A pipe supplies its target's one argument, so a target that takes
+  // more is refused, as a call of it with one argument is.
+  "a pipe into a target of two parameters is refused"_test = [=] {
+    auto two = check_source(
+        "fn add(a: i32, b: i32): i32 -> a + b\n"
+        "fn main(): i32 -> 1 |> add\n");
+    expect(has_error_containing(two, "pipe target takes 2 parameters; a pipe supplies one"))
+        << first_message(two);
+    expect(two.diagnostics.size() == 1U) << first_message(two);
+
+    auto value = check_source(
+        "fn run(f: fn(i32, i32): i32): i32 -> 1 |> f\n");
+    expect(has_error_containing(value, "pipe target takes 2 parameters; a pipe supplies one"))
+        << first_message(value);
+
+    auto one = check_source(
+        "fn inc(a: i32): i32 -> a + 1\n"
+        "fn main(): i32 -> 1 |> inc\n");
+    expect(one.diagnostics.empty()) << first_message(one);
+  };
+
   // A pipe is a call of its target: it binds what that call binds.
   "a pipe into a static method binds its class's parameters"_test = [=] {
     auto result = check_source(

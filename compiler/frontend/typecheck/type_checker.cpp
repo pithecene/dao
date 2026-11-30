@@ -3856,6 +3856,13 @@ auto TypeChecker::check_pipe(const Expr* expr) -> const Type* {
     error(pipe.right->span, "pipe target must accept at least one argument");
     return nullptr;
   }
+  // The pipe is the call `target(lhs)`, and it supplies that one argument
+  // alone: a target that takes more would be called without the rest.
+  if (params.size() > 1) {
+    error(pipe.right->span, "pipe target takes " + std::to_string(params.size()) +
+                                " parameters; a pipe supplies one");
+    return nullptr;
+  }
 
   // LHS becomes first argument — check assignability and infer generics.
   // Named target: this pipe binds its type parameters, exactly as a
